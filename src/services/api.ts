@@ -64,16 +64,44 @@ export function getErrorMessage(
   err: unknown,
   fallback = 'Something went wrong. Please try again.',
 ): string {
-  const e = err as {
-    response?: { data?: { detail?: string; error?: string } };
-    message?: string;
+  const extractString = (value: unknown): string | null => {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      return trimmed || null;
+    }
+    if (value && typeof value === 'object') {
+      const obj = value as Record<string, unknown>;
+      if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim();
+      if (typeof obj.detail === 'string' && obj.detail.trim()) return obj.detail.trim();
+      if (typeof obj.error === 'string' && obj.error.trim()) return obj.error.trim();
+    }
+    return null;
   };
-  return (
-    e?.response?.data?.detail ||
-    e?.response?.data?.error ||
-    e?.message ||
-    fallback
-  );
+
+  const e = err as {
+    response?: { status?: number; data?: Record<string, unknown> | string };
+    message?: unknown;
+  };
+
+  const data = e?.response?.data;
+  if (typeof data === 'string' && data.trim()) {
+    return data.includes('FUNCTION_INVOCATION_FAILED')
+      ? 'The server could not process this request right now. Please check your server configuration and try again.'
+      : data.trim().slice(0, 240);
+  }
+  if (data && typeof data === 'object') {
+    const candidate =
+      extractString(data.detail) ||
+      extractString(data.error) ||
+      extractString(data.message);
+    if (candidate) {
+      return candidate === 'A server error has occurred'
+        ? 'The server could not process this request right now. Please check your deployment environment variables and try again.'
+        : candidate;
+    }
+  }
+
+  return extractString(e?.message) || fallback;
 }
 
 export default api;
