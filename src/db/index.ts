@@ -7,7 +7,9 @@ declare global {
 }
 
 function buildPoolConfig(): PoolConfig {
-  const databaseUrl = (process.env['DATABASE_URL'] || '').trim();
+  const databaseUrl = (process.env['DATABASE_URL'] || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
   const isServerless = Boolean(process.env['VERCEL']);
 
   if (databaseUrl) {

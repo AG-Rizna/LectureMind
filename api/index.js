@@ -1,26 +1,12 @@
 var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __esm = (fn, res) => function __init() {
+  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+};
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
 };
-
-// server.ts
-import "dotenv/config";
-import crypto3 from "node:crypto";
-import path3 from "node:path";
-import express from "express";
-import multer from "multer";
-import { and as and2, asc, desc, eq as eq3, inArray as inArray2, or } from "drizzle-orm";
-
-// server/auth.ts
-import crypto from "node:crypto";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { and, count, eq, inArray } from "drizzle-orm";
-
-// src/db/index.ts
-import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
 
 // src/db/schema.ts
 var schema_exports = {};
@@ -51,158 +37,165 @@ import {
   timestamp,
   uniqueIndex
 } from "drizzle-orm/pg-core";
-var users = pgTable("users", {
-  id: serial("id").primaryKey(),
-  uid: text("uid").notNull().unique(),
-  fullName: text("full_name").notNull(),
-  registrationNo: text("registration_no").unique(),
-  email: text("email").notNull().unique(),
-  passwordHash: text("password_hash"),
-  role: text("role").notNull().default("student"),
-  createdAt: timestamp("created_at").defaultNow().notNull()
+var users, lectures, uploadedMaterials, summaries, summaryLanguages, quickRevisions, glossaryTerms, commTranslations, commPhrases, evaluationResponses, apiUsageLogs, usersRelations, lecturesRelations, summariesRelations;
+var init_schema = __esm({
+  "src/db/schema.ts"() {
+    users = pgTable("users", {
+      id: serial("id").primaryKey(),
+      uid: text("uid").notNull().unique(),
+      fullName: text("full_name").notNull(),
+      registrationNo: text("registration_no").unique(),
+      email: text("email").notNull().unique(),
+      passwordHash: text("password_hash"),
+      role: text("role").notNull().default("student"),
+      createdAt: timestamp("created_at").defaultNow().notNull()
+    });
+    lectures = pgTable("lectures", {
+      id: serial("id").primaryKey(),
+      userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+      title: text("title").notNull(),
+      subject: text("subject").notNull(),
+      sourceLanguage: text("source_language").notNull(),
+      createdAt: timestamp("created_at").defaultNow().notNull(),
+      updatedAt: timestamp("updated_at").defaultNow().notNull()
+    });
+    uploadedMaterials = pgTable("uploaded_materials", {
+      id: serial("id").primaryKey(),
+      lectureId: integer("lecture_id").references(() => lectures.id, { onDelete: "cascade" }).notNull(),
+      inputType: text("input_type").notNull(),
+      originalFilename: text("original_filename"),
+      fileSizeBytes: integer("file_size_bytes"),
+      pageCount: integer("page_count"),
+      extractedText: text("extracted_text").notNull(),
+      contentHash: text("content_hash").notNull(),
+      createdAt: timestamp("created_at").defaultNow().notNull()
+    });
+    summaries = pgTable("summaries", {
+      id: serial("id").primaryKey(),
+      lectureId: integer("lecture_id").references(() => lectures.id, { onDelete: "cascade" }).notNull(),
+      summaryLength: text("summary_length").notNull(),
+      includeGlossary: boolean("include_glossary").notNull().default(true),
+      chunkCount: integer("chunk_count").notNull().default(1),
+      estimatedCostUsd: doublePrecision("estimated_cost_usd").notNull().default(0),
+      isSavedToLibrary: boolean("is_saved_to_library").notNull().default(false),
+      createdAt: timestamp("created_at").defaultNow().notNull()
+    });
+    summaryLanguages = pgTable(
+      "summary_languages",
+      {
+        id: serial("id").primaryKey(),
+        summaryId: integer("summary_id").references(() => summaries.id, { onDelete: "cascade" }).notNull(),
+        language: text("language").notNull(),
+        summaryText: text("summary_text").notNull(),
+        keyPointsJson: text("key_points_json").notNull(),
+        modelUsed: text("model_used").notNull(),
+        tokensUsed: integer("tokens_used").notNull().default(0),
+        createdAt: timestamp("created_at").defaultNow().notNull()
+      },
+      (table) => [uniqueIndex("summary_languages_summary_lang_idx").on(table.summaryId, table.language)]
+    );
+    quickRevisions = pgTable(
+      "quick_revisions",
+      {
+        id: serial("id").primaryKey(),
+        summaryId: integer("summary_id").references(() => summaries.id, { onDelete: "cascade" }).notNull(),
+        language: text("language").notNull(),
+        mcqsJson: text("mcqs_json").notNull(),
+        flashcardsJson: text("flashcards_json").notNull(),
+        shortQuestionsJson: text("short_questions_json").notNull(),
+        modelUsed: text("model_used").notNull(),
+        tokensUsed: integer("tokens_used").notNull().default(0),
+        createdAt: timestamp("created_at").defaultNow().notNull()
+      },
+      (table) => [uniqueIndex("quick_revisions_summary_lang_idx").on(table.summaryId, table.language)]
+    );
+    glossaryTerms = pgTable("glossary_terms", {
+      id: serial("id").primaryKey(),
+      lectureId: integer("lecture_id").references(() => lectures.id, { onDelete: "cascade" }).notNull(),
+      termEn: text("term_en").notNull(),
+      meaningSi: text("meaning_si").notNull(),
+      meaningTa: text("meaning_ta").notNull(),
+      explanation: text("explanation"),
+      createdAt: timestamp("created_at").defaultNow().notNull()
+    });
+    commTranslations = pgTable("comm_translations", {
+      id: serial("id").primaryKey(),
+      userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+      sinhalaInput: text("sinhala_input").notNull(),
+      tamilMeaning: text("tamil_meaning").notNull(),
+      suggestedSinhalaReply: text("suggested_sinhala_reply"),
+      replyTamilPronunciation: text("reply_tamil_pronunciation"),
+      createdAt: timestamp("created_at").defaultNow().notNull()
+    });
+    commPhrases = pgTable("comm_phrases", {
+      id: serial("id").primaryKey(),
+      situation: text("situation").notNull(),
+      sinhalaPhrase: text("sinhala_phrase").notNull(),
+      tamilPronunciation: text("tamil_pronunciation").notNull(),
+      tamilMeaning: text("tamil_meaning").notNull(),
+      isCurated: boolean("is_curated").notNull().default(false),
+      userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+      createdAt: timestamp("created_at").defaultNow().notNull()
+    });
+    evaluationResponses = pgTable("evaluation_responses", {
+      id: serial("id").primaryKey(),
+      userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+      lectureId: integer("lecture_id").references(() => lectures.id, { onDelete: "set null" }),
+      evaluatorType: text("evaluator_type").notNull().default("student"),
+      accuracyRating: integer("accuracy_rating").notNull(),
+      clarityRating: integer("clarity_rating").notNull(),
+      completenessRating: integer("completeness_rating").notNull(),
+      usefulnessRating: integer("usefulness_rating").notNull(),
+      translationQualityRating: integer("translation_quality_rating").notNull(),
+      glossaryCorrectnessRating: integer("glossary_correctness_rating").notNull(),
+      helperUsefulnessRating: integer("helper_usefulness_rating").notNull(),
+      susAnswersJson: text("sus_answers_json").notNull(),
+      susScore: doublePrecision("sus_score").notNull(),
+      baselineComparisonJson: text("baseline_comparison_json"),
+      keyPointCoveragePct: doublePrecision("key_point_coverage_pct"),
+      translationErrorCount: integer("translation_error_count"),
+      comments: text("comments"),
+      createdAt: timestamp("created_at").defaultNow().notNull()
+    });
+    apiUsageLogs = pgTable("api_usage_logs", {
+      id: serial("id").primaryKey(),
+      userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+      operation: text("operation").notNull(),
+      provider: text("provider").notNull(),
+      model: text("model").notNull(),
+      promptTokens: integer("prompt_tokens").notNull().default(0),
+      completionTokens: integer("completion_tokens").notNull().default(0),
+      estimatedCostUsd: doublePrecision("estimated_cost_usd").notNull().default(0),
+      usageDate: text("usage_date").notNull(),
+      createdAt: timestamp("created_at").defaultNow().notNull()
+    });
+    usersRelations = relations(users, ({ many }) => ({
+      lectures: many(lectures),
+      commTranslations: many(commTranslations),
+      commPhrases: many(commPhrases),
+      evaluationResponses: many(evaluationResponses),
+      apiUsageLogs: many(apiUsageLogs)
+    }));
+    lecturesRelations = relations(lectures, ({ one, many }) => ({
+      user: one(users, { fields: [lectures.userId], references: [users.id] }),
+      uploadedMaterials: many(uploadedMaterials),
+      summaries: many(summaries),
+      glossaryTerms: many(glossaryTerms)
+    }));
+    summariesRelations = relations(summaries, ({ one, many }) => ({
+      lecture: one(lectures, { fields: [summaries.lectureId], references: [lectures.id] }),
+      versions: many(summaryLanguages),
+      quickRevisions: many(quickRevisions)
+    }));
+  }
 });
-var lectures = pgTable("lectures", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
-  title: text("title").notNull(),
-  subject: text("subject").notNull(),
-  sourceLanguage: text("source_language").notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull()
-});
-var uploadedMaterials = pgTable("uploaded_materials", {
-  id: serial("id").primaryKey(),
-  lectureId: integer("lecture_id").references(() => lectures.id, { onDelete: "cascade" }).notNull(),
-  inputType: text("input_type").notNull(),
-  originalFilename: text("original_filename"),
-  fileSizeBytes: integer("file_size_bytes"),
-  pageCount: integer("page_count"),
-  extractedText: text("extracted_text").notNull(),
-  contentHash: text("content_hash").notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull()
-});
-var summaries = pgTable("summaries", {
-  id: serial("id").primaryKey(),
-  lectureId: integer("lecture_id").references(() => lectures.id, { onDelete: "cascade" }).notNull(),
-  summaryLength: text("summary_length").notNull(),
-  includeGlossary: boolean("include_glossary").notNull().default(true),
-  chunkCount: integer("chunk_count").notNull().default(1),
-  estimatedCostUsd: doublePrecision("estimated_cost_usd").notNull().default(0),
-  isSavedToLibrary: boolean("is_saved_to_library").notNull().default(false),
-  createdAt: timestamp("created_at").defaultNow().notNull()
-});
-var summaryLanguages = pgTable(
-  "summary_languages",
-  {
-    id: serial("id").primaryKey(),
-    summaryId: integer("summary_id").references(() => summaries.id, { onDelete: "cascade" }).notNull(),
-    language: text("language").notNull(),
-    summaryText: text("summary_text").notNull(),
-    keyPointsJson: text("key_points_json").notNull(),
-    modelUsed: text("model_used").notNull(),
-    tokensUsed: integer("tokens_used").notNull().default(0),
-    createdAt: timestamp("created_at").defaultNow().notNull()
-  },
-  (table) => [uniqueIndex("summary_languages_summary_lang_idx").on(table.summaryId, table.language)]
-);
-var quickRevisions = pgTable(
-  "quick_revisions",
-  {
-    id: serial("id").primaryKey(),
-    summaryId: integer("summary_id").references(() => summaries.id, { onDelete: "cascade" }).notNull(),
-    language: text("language").notNull(),
-    mcqsJson: text("mcqs_json").notNull(),
-    flashcardsJson: text("flashcards_json").notNull(),
-    shortQuestionsJson: text("short_questions_json").notNull(),
-    modelUsed: text("model_used").notNull(),
-    tokensUsed: integer("tokens_used").notNull().default(0),
-    createdAt: timestamp("created_at").defaultNow().notNull()
-  },
-  (table) => [uniqueIndex("quick_revisions_summary_lang_idx").on(table.summaryId, table.language)]
-);
-var glossaryTerms = pgTable("glossary_terms", {
-  id: serial("id").primaryKey(),
-  lectureId: integer("lecture_id").references(() => lectures.id, { onDelete: "cascade" }).notNull(),
-  termEn: text("term_en").notNull(),
-  meaningSi: text("meaning_si").notNull(),
-  meaningTa: text("meaning_ta").notNull(),
-  explanation: text("explanation"),
-  createdAt: timestamp("created_at").defaultNow().notNull()
-});
-var commTranslations = pgTable("comm_translations", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
-  sinhalaInput: text("sinhala_input").notNull(),
-  tamilMeaning: text("tamil_meaning").notNull(),
-  suggestedSinhalaReply: text("suggested_sinhala_reply"),
-  replyTamilPronunciation: text("reply_tamil_pronunciation"),
-  createdAt: timestamp("created_at").defaultNow().notNull()
-});
-var commPhrases = pgTable("comm_phrases", {
-  id: serial("id").primaryKey(),
-  situation: text("situation").notNull(),
-  sinhalaPhrase: text("sinhala_phrase").notNull(),
-  tamilPronunciation: text("tamil_pronunciation").notNull(),
-  tamilMeaning: text("tamil_meaning").notNull(),
-  isCurated: boolean("is_curated").notNull().default(false),
-  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
-  createdAt: timestamp("created_at").defaultNow().notNull()
-});
-var evaluationResponses = pgTable("evaluation_responses", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
-  lectureId: integer("lecture_id").references(() => lectures.id, { onDelete: "set null" }),
-  evaluatorType: text("evaluator_type").notNull().default("student"),
-  accuracyRating: integer("accuracy_rating").notNull(),
-  clarityRating: integer("clarity_rating").notNull(),
-  completenessRating: integer("completeness_rating").notNull(),
-  usefulnessRating: integer("usefulness_rating").notNull(),
-  translationQualityRating: integer("translation_quality_rating").notNull(),
-  glossaryCorrectnessRating: integer("glossary_correctness_rating").notNull(),
-  helperUsefulnessRating: integer("helper_usefulness_rating").notNull(),
-  susAnswersJson: text("sus_answers_json").notNull(),
-  susScore: doublePrecision("sus_score").notNull(),
-  baselineComparisonJson: text("baseline_comparison_json"),
-  keyPointCoveragePct: doublePrecision("key_point_coverage_pct"),
-  translationErrorCount: integer("translation_error_count"),
-  comments: text("comments"),
-  createdAt: timestamp("created_at").defaultNow().notNull()
-});
-var apiUsageLogs = pgTable("api_usage_logs", {
-  id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
-  operation: text("operation").notNull(),
-  provider: text("provider").notNull(),
-  model: text("model").notNull(),
-  promptTokens: integer("prompt_tokens").notNull().default(0),
-  completionTokens: integer("completion_tokens").notNull().default(0),
-  estimatedCostUsd: doublePrecision("estimated_cost_usd").notNull().default(0),
-  usageDate: text("usage_date").notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull()
-});
-var usersRelations = relations(users, ({ many }) => ({
-  lectures: many(lectures),
-  commTranslations: many(commTranslations),
-  commPhrases: many(commPhrases),
-  evaluationResponses: many(evaluationResponses),
-  apiUsageLogs: many(apiUsageLogs)
-}));
-var lecturesRelations = relations(lectures, ({ one, many }) => ({
-  user: one(users, { fields: [lectures.userId], references: [users.id] }),
-  uploadedMaterials: many(uploadedMaterials),
-  summaries: many(summaries),
-  glossaryTerms: many(glossaryTerms)
-}));
-var summariesRelations = relations(summaries, ({ one, many }) => ({
-  lecture: one(lectures, { fields: [summaries.lectureId], references: [lectures.id] }),
-  versions: many(summaryLanguages),
-  quickRevisions: many(quickRevisions)
-}));
 
 // src/db/index.ts
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 function buildPoolConfig() {
-  const databaseUrl = (process.env["DATABASE_URL"] || "").trim();
-  const isServerless = Boolean(process.env["VERCEL"]);
+  const databaseUrl = (process.env["DATABASE_URL"] || "").trim().replace(/^['"]|['"]$/g, "");
+  const isServerless = Boolean("1");
   if (databaseUrl) {
     const isLocal = databaseUrl.includes("localhost") || databaseUrl.includes("127.0.0.1");
     const disableSsl = process.env["PGSSLMODE"] === "disable" || isLocal;
@@ -225,27 +218,29 @@ function buildPoolConfig() {
     connectionTimeoutMillis: 15e3
   };
 }
-var createPool = () => {
-  if (!global._postgresPool) {
-    global._postgresPool = new Pool(buildPoolConfig());
-    global._postgresPool.on("error", (err) => {
-      console.error("Unexpected error on idle SQL pool client:", err);
-    });
+var createPool, pool, db;
+var init_db = __esm({
+  "src/db/index.ts"() {
+    init_schema();
+    createPool = () => {
+      if (!global._postgresPool) {
+        global._postgresPool = new Pool(buildPoolConfig());
+        global._postgresPool.on("error", (err) => {
+          console.error("Unexpected error on idle SQL pool client:", err);
+        });
+      }
+      return global._postgresPool;
+    };
+    pool = createPool();
+    db = drizzle(pool, { schema: schema_exports });
   }
-  return global._postgresPool;
-};
-var pool = createPool();
-var db = drizzle(pool, { schema: schema_exports });
+});
 
 // server/auth.ts
-var configuredJwtSecret = (process.env.JWT_SECRET || "").trim();
-if (!configuredJwtSecret && (process.env.VERCEL || process.env.NODE_ENV === "production")) {
-  console.warn(
-    "Warning: JWT_SECRET is not set. Sessions will be invalidated across restarts and serverless cold starts."
-  );
-}
-var JWT_SECRET = configuredJwtSecret || crypto.randomBytes(32).toString("hex");
-var ACCESS_TOKEN_EXPIRE_SECONDS = 1440 * 60;
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { and, count, eq, inArray } from "drizzle-orm";
 function todayDateString() {
   return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 }
@@ -306,7 +301,6 @@ async function buildUserOut(user) {
     created_at: user.createdAt instanceof Date ? user.createdAt.toISOString() : String(user.createdAt)
   };
 }
-var rateBuckets = /* @__PURE__ */ new Map();
 function rateLimit(scope, maxRequests, windowSeconds) {
   return (req, res, next) => {
     const ip = req.ip || req.socket.remoteAddress || "local";
@@ -326,365 +320,24 @@ function rateLimit(scope, maxRequests, windowSeconds) {
     next();
   };
 }
-
-// server/aiService.ts
-import { GoogleGenAI } from "@google/genai";
+var configuredJwtSecret, JWT_SECRET, ACCESS_TOKEN_EXPIRE_SECONDS, rateBuckets;
+var init_auth = __esm({
+  "server/auth.ts"() {
+    init_db();
+    init_schema();
+    configuredJwtSecret = (process.env.JWT_SECRET || "").trim();
+    if (!configuredJwtSecret && "1") {
+      console.warn(
+        "Warning: JWT_SECRET is not set. Sessions will be invalidated across restarts and serverless cold starts."
+      );
+    }
+    JWT_SECRET = configuredJwtSecret || crypto.randomBytes(32).toString("hex");
+    ACCESS_TOKEN_EXPIRE_SECONDS = 1440 * 60;
+    rateBuckets = /* @__PURE__ */ new Map();
+  }
+});
 
 // server/glossaryKb.ts
-var TECHNICAL_GLOSSARY_KB = [
-  {
-    term_en: "Software Engineering",
-    meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0D89\u0D82\u0DA2\u0DD2\u0DB1\u0DDA\u0DBB\u0DD4 \u0DC0\u0DD2\u0DAF\u0DCA\u200D\u0DBA\u0DCF\u0DC0",
-    meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0BAA\u0BCA\u0BB1\u0BBF\u0BAF\u0BBF\u0BAF\u0BB2\u0BCD",
-    explanation: "Systematic application of engineering principles to design, develop, test, and maintain software systems."
-  },
-  {
-    term_en: "Software Development Life Cycle",
-    meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0DC3\u0D82\u0DC0\u0DBB\u0DCA\u0DB0\u0DB1 \u0DA2\u0DD3\u0DC0\u0DB1 \u0DA0\u0D9A\u0DCA\u200D\u0DBB\u0DBA (SDLC)",
-    meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B89\u0BB0\u0BC1\u0BB5\u0BBE\u0B95\u0BCD\u0B95 \u0BB5\u0BBE\u0BB4\u0BCD\u0B95\u0BCD\u0B95\u0BC8\u0B9A\u0BCD \u0B9A\u0BC1\u0BB4\u0BB1\u0BCD\u0B9A\u0BBF (SDLC)",
-    explanation: "Structured sequence of phases (planning, requirements, design, coding, testing, maintenance) used to build software."
-  },
-  {
-    term_en: "SDLC",
-    meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0DC3\u0D82\u0DC0\u0DBB\u0DCA\u0DB0\u0DB1 \u0DA2\u0DD3\u0DC0\u0DB1 \u0DA0\u0D9A\u0DCA\u200D\u0DBB\u0DBA",
-    meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B89\u0BB0\u0BC1\u0BB5\u0BBE\u0B95\u0BCD\u0B95 \u0BB5\u0BBE\u0BB4\u0BCD\u0B95\u0BCD\u0B95\u0BC8\u0B9A\u0BCD \u0B9A\u0BC1\u0BB4\u0BB1\u0BCD\u0B9A\u0BBF",
-    explanation: "Framework defining the stages of software creation from initial requirements analysis to deployment and maintenance."
-  },
-  {
-    term_en: "Agile",
-    meaning_si: "\u0DA0\u0DB4\u0DBD / \u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DC0\u0DDA\u0DAF\u0DD3 \u0DB4\u0DD4\u0DB1\u0DBB\u0DCF\u0DC0\u0DBB\u0DCA\u0DAD\u0DB1 \u0DC3\u0D82\u0DC0\u0DBB\u0DCA\u0DB0\u0DB1\u0DBA",
-    meaning_ta: "\u0BB5\u0BBF\u0BB0\u0BC8\u0BB5\u0BC1 \u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B89\u0BB0\u0BC1\u0BB5\u0BBE\u0B95\u0BCD\u0B95 \u0BAE\u0BC1\u0BB1\u0BC8\u0BAE\u0BC8 (Agile)",
-    explanation: "Iterative software development approach emphasizing short delivery cycles, continuous feedback, and adaptability."
-  },
-  {
-    term_en: "Waterfall",
-    meaning_si: "\u0DAF\u0DD2\u0DBA\u0D87\u0DBD\u0DD2 \u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DC0\u0DDA\u0DAF\u0DBA",
-    meaning_ta: "\u0BA8\u0BC0\u0BB0\u0BCD\u0BB5\u0BC0\u0BB4\u0BCD\u0B9A\u0BCD\u0B9A\u0BBF \u0BAE\u0BBE\u0BA4\u0BBF\u0BB0\u0BBF (Waterfall)",
-    explanation: "Sequential software process model where each phase must finish before the next begins."
-  },
-  {
-    term_en: "Scrum",
-    meaning_si: "\u0DC3\u0DCA\u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DCA \u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DC0\u0DDA\u0DAF\u0DBA",
-    meaning_ta: "\u0BB8\u0BCD\u0B95\u0BCD\u0BB0\u0BAE\u0BCD \u0B9A\u0BC6\u0BAF\u0BB2\u0BCD\u0BAE\u0BC1\u0BB1\u0BC8",
-    explanation: "Popular Agile framework organizing work into fixed-length sprints with defined team roles and daily stand-ups."
-  },
-  {
-    term_en: "Sprint",
-    meaning_si: "\u0D9A\u0DD9\u0DA7\u0DD2 \u0DC3\u0D82\u0DC0\u0DBB\u0DCA\u0DB0\u0DB1 \u0DC0\u0DCF\u0DBB\u0DBA",
-    meaning_ta: "\u0B95\u0BC1\u0BB1\u0BC1\u0B95\u0BBF\u0BAF \u0B89\u0BB0\u0BC1\u0BB5\u0BBE\u0B95\u0BCD\u0B95\u0B9A\u0BCD \u0B9A\u0BC1\u0BB4\u0BB1\u0BCD\u0B9A\u0BBF (Sprint)",
-    explanation: "Time-boxed iteration (typically 1\u20134 weeks) in Agile/Scrum during which a usable increment is completed."
-  },
-  {
-    term_en: "Requirements Engineering",
-    meaning_si: "\u0D85\u0DC0\u0DC1\u0DCA\u200D\u0DBA\u0DAD\u0DCF \u0D89\u0D82\u0DA2\u0DD2\u0DB1\u0DDA\u0DBB\u0DD4\u0D9A\u0DBB\u0DAB\u0DBA",
-    meaning_ta: "\u0BA4\u0BC7\u0BB5\u0BC8\u0B95\u0BB3\u0BCD \u0BAA\u0BCA\u0BB1\u0BBF\u0BAF\u0BBF\u0BAF\u0BB2\u0BCD",
-    explanation: "Process of eliciting, analyzing, specifying, and validating stakeholder needs for a software system."
-  },
-  {
-    term_en: "Functional Requirement",
-    meaning_si: "\u0D9A\u0DCA\u200D\u0DBB\u0DD2\u0DBA\u0DCF\u0D9A\u0DCF\u0DBB\u0DD3 \u0D85\u0DC0\u0DC1\u0DCA\u200D\u0DBA\u0DAD\u0DCF\u0DC0\u0DBA",
-    meaning_ta: "\u0B9A\u0BC6\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B9F\u0BCD\u0B9F\u0BC1\u0BA4\u0BCD \u0BA4\u0BC7\u0BB5\u0BC8",
-    explanation: "Specification describing a specific behavior, service, or function a software system must perform."
-  },
-  {
-    term_en: "Non-Functional Requirement",
-    meaning_si: "\u0D9A\u0DCA\u200D\u0DBB\u0DD2\u0DBA\u0DCF\u0D9A\u0DCF\u0DBB\u0DD3 \u0DB1\u0DDC\u0DC0\u0DB1 \u0D85\u0DC0\u0DC1\u0DCA\u200D\u0DBA\u0DAD\u0DCF\u0DC0\u0DBA",
-    meaning_ta: "\u0B9A\u0BC6\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B9F\u0BB1\u0BCD\u0BB1 \u0BA4\u0BC7\u0BB5\u0BC8",
-    explanation: "Quality attribute or constraint on a system, such as security, performance, reliability, or usability."
-  },
-  {
-    term_en: "Software Architecture",
-    meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0D9C\u0DD8\u0DC4 \u0DB1\u0DD2\u0DBB\u0DCA\u0DB8\u0DCF\u0DAB \u0DC1\u0DD2\u0DBD\u0DCA\u0DB4\u0DBA",
-    meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B95\u0B9F\u0BCD\u0B9F\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1",
-    explanation: "High-level structural organization of software components, their relationships, and design principles."
-  },
-  {
-    term_en: "Verification",
-    meaning_si: "\u0DC3\u0DAD\u0DCA\u200D\u0DBA\u0DCF\u0DB4\u0DB1\u0DBA",
-    meaning_ta: "\u0B9A\u0BB0\u0BBF\u0BAA\u0BBE\u0BB0\u0BCD\u0BA4\u0BCD\u0BA4\u0BB2\u0BCD",
-    explanation: "Checking whether software conforms to its technical specification ('Are we building the product right?')."
-  },
-  {
-    term_en: "Validation",
-    meaning_si: "\u0DC0\u0DBD\u0D82\u0D9C\u0DD4\u0D9A\u0DBB\u0DAB\u0DBA",
-    meaning_ta: "\u0B89\u0BB1\u0BC1\u0BA4\u0BBF\u0BAA\u0BCD\u0BAA\u0B9F\u0BC1\u0BA4\u0BCD\u0BA4\u0BB2\u0BCD",
-    explanation: "Checking whether software meets real user needs ('Are we building the right product?')."
-  },
-  {
-    term_en: "Quality Assurance",
-    meaning_si: "\u0DAD\u0DAD\u0DCA\u0DAD\u0DCA\u0DC0 \u0DC3\u0DC4\u0DAD\u0DD2\u0D9A\u0DBA",
-    meaning_ta: "\u0BA4\u0BB0 \u0B89\u0BB1\u0BC1\u0BA4\u0BBF\u0BAA\u0BCD\u0BAA\u0BBE\u0B9F\u0BC1",
-    explanation: "Planned systematic activities ensuring software processes and products meet quality standards."
-  },
-  {
-    term_en: "Maintainability",
-    meaning_si: "\u0DB1\u0DA9\u0DAD\u0DCA\u0DAD\u0DD4 \u0D9A\u0DD2\u0DBB\u0DD3\u0DB8\u0DDA \u0DC4\u0DD0\u0D9A\u0DD2\u0DBA\u0DCF\u0DC0",
-    meaning_ta: "\u0BAA\u0BB0\u0BBE\u0BAE\u0BB0\u0BBF\u0BAA\u0BCD\u0BAA\u0BC1\u0BA4\u0BCD \u0BA4\u0BA9\u0BCD\u0BAE\u0BC8",
-    explanation: "Ease with which software can be modified to fix defects, improve performance, or adapt to new needs."
-  },
-  {
-    term_en: "Prototype",
-    meaning_si: "\u0DB8\u0DD6\u0DBD\u0DCF\u0D9A\u0DD8\u0DAD\u0DD2\u0DBA",
-    meaning_ta: "\u0BAE\u0BC1\u0BA9\u0BCD\u0BAE\u0BBE\u0BA4\u0BBF\u0BB0\u0BBF (Prototype)",
-    explanation: "Early working model built to test design concepts and gather user feedback before full implementation."
-  },
-  {
-    term_en: "Use Case",
-    meaning_si: "\u0DB7\u0DCF\u0DC0\u0DD2\u0DAD \u0D85\u0DC0\u0DC3\u0DCA\u0DAE\u0DCF\u0DC0",
-    meaning_ta: "\u0BAA\u0BAF\u0BA9\u0BCD\u0BAA\u0BBE\u0B9F\u0BCD\u0B9F\u0BC1 \u0BA8\u0BBF\u0BB2\u0BC8",
-    explanation: "Description of how an actor interacts with a system to achieve a specific goal."
-  },
-  {
-    term_en: "UML",
-    meaning_si: "\u0D92\u0D9A\u0DCF\u0DB6\u0DAF\u0DCA\u0DB0 \u0D86\u0D9A\u0DD8\u0DAD\u0DD2\u0D9A\u0DBB\u0DAB \u0DB7\u0DCF\u0DC2\u0DCF\u0DC0",
-    meaning_ta: "\u0B92\u0BB0\u0BC1\u0B99\u0BCD\u0B95\u0BBF\u0BA3\u0BC8\u0BA8\u0BCD\u0BA4 \u0BAE\u0BBE\u0BA4\u0BBF\u0BB0\u0BBF\u0BAF\u0BBE\u0B95\u0BCD\u0B95 \u0BAE\u0BCA\u0BB4\u0BBF (UML)",
-    explanation: "Standardized visual modeling language used to specify, visualize, and document software systems."
-  },
-  {
-    term_en: "Version Control",
-    meaning_si: "\u0D85\u0DB1\u0DD4\u0DC0\u0DCF\u0DAF \u0DB4\u0DCF\u0DBD\u0DB1\u0DBA",
-    meaning_ta: "\u0BAA\u0BA4\u0BBF\u0BAA\u0BCD\u0BAA\u0BC1\u0B95\u0BCD \u0B95\u0B9F\u0BCD\u0B9F\u0BC1\u0BAA\u0BCD\u0BAA\u0BBE\u0B9F\u0BC1",
-    explanation: "System that tracks source code changes over time and supports team collaboration (e.g., Git)."
-  },
-  {
-    term_en: "Stakeholder",
-    meaning_si: "\u0DB4\u0DCF\u0DBB\u0DCA\u0DC1\u0DCA\u0DC0\u0D9A\u0DBB\u0DD4",
-    meaning_ta: "\u0BAA\u0B99\u0BCD\u0B95\u0BC1\u0BA4\u0BBE\u0BB0\u0BB0\u0BCD",
-    explanation: "Any person or group (users, clients, developers, managers) affected by or involved in a project."
-  },
-  {
-    term_en: "Modularity",
-    meaning_si: "\u0DB8\u0DDC\u0DA9\u0DD2\u0DBA\u0DD4\u0DBD\u0DBB\u0DCA \u0DB6\u0DC0",
-    meaning_ta: "\u0B95\u0BC2\u0BB1\u0BC1\u0BA8\u0BBF\u0BB2\u0BC8 \u0BB5\u0B9F\u0BBF\u0BB5\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1 (Modularity)",
-    explanation: "Dividing a software system into independent, interchangeable components with clear interfaces."
-  },
-  {
-    term_en: "Abstraction",
-    meaning_si: "\u0DC0\u0DD2\u0DBA\u0DD4\u0D9A\u0DCA\u0DAD\u0D9A\u0DBB\u0DAB\u0DBA",
-    meaning_ta: "\u0B85\u0BB0\u0BC1\u0BB5\u0BAE\u0BBE\u0B95\u0BCD\u0B95\u0BB2\u0BCD (Abstraction)",
-    explanation: "Hiding complex internal implementation details while exposing only essential features."
-  },
-  {
-    term_en: "Encapsulation",
-    meaning_si: "\u0D86\u0DC0\u0DBB\u0DAB\u0DD3\u0D9A\u0DBB\u0DAB\u0DBA (Encapsulation)",
-    meaning_ta: "\u0B89\u0BB1\u0BC8\u0BAA\u0BCD\u0BAA\u0BCA\u0BA4\u0BBF\u0BAF\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Encapsulation)",
-    explanation: "Bundling data and methods operating on that data within a single unit while restricting direct access."
-  },
-  {
-    term_en: "Inheritance",
-    meaning_si: "\u0D8B\u0DBB\u0DD4\u0DB8\u0DBA",
-    meaning_ta: "\u0BAE\u0BB0\u0BAA\u0BC1\u0BB0\u0BBF\u0BAE\u0BAE\u0BCD",
-    explanation: "OOP mechanism allowing a class to acquire properties and behaviors from a parent class."
-  },
-  {
-    term_en: "Polymorphism",
-    meaning_si: "\u0DB6\u0DC4\u0DD4\u0DBB\u0DD6\u0DB4\u0DAD\u0DCF\u0DC0",
-    meaning_ta: "\u0BAA\u0BB2\u0BCD\u0BB2\u0BC1\u0BB0\u0BC1\u0BA4\u0BCD\u0BA4\u0BCB\u0BB1\u0BCD\u0BB1\u0BAE\u0BCD",
-    explanation: "Ability of different classes to respond to the same interface or method call in class-specific ways."
-  },
-  {
-    term_en: "Database Normalization",
-    meaning_si: "\u0DAF\u0DAD\u0DCA\u0DAD \u0DC3\u0DB8\u0DD4\u0DAF\u0DCF\u0DBA \u0DC3\u0DCF\u0DB8\u0DCF\u0DB1\u0DCA\u200D\u0DBA\u0D9A\u0DBB\u0DAB\u0DBA",
-    meaning_ta: "\u0BA4\u0BB0\u0BB5\u0BC1\u0BA4\u0BCD\u0BA4\u0BB3 \u0B87\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD",
-    explanation: "Organizing relational tables to reduce data redundancy and improve data integrity."
-  },
-  {
-    term_en: "Normalization",
-    meaning_si: "\u0DC3\u0DCF\u0DB8\u0DCF\u0DB1\u0DCA\u200D\u0DBA\u0D9A\u0DBB\u0DAB\u0DBA",
-    meaning_ta: "\u0B87\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Normalization)",
-    explanation: "Structuring relational tables through normal forms (1NF, 2NF, 3NF) to prevent update anomalies."
-  },
-  {
-    term_en: "Primary Key",
-    meaning_si: "\u0DB4\u0DCA\u200D\u0DBB\u0DCF\u0DAE\u0DB8\u0DD2\u0D9A \u0DBA\u0DAD\u0DD4\u0DBB",
-    meaning_ta: "\u0BAE\u0BC1\u0BA4\u0BA9\u0BCD\u0BAE\u0BC8 \u0BB5\u0BBF\u0B9A\u0BC8",
-    explanation: "Column or combination of columns that uniquely identifies every row in a relational database table."
-  },
-  {
-    term_en: "Foreign Key",
-    meaning_si: "\u0DC0\u0DD2\u0DAF\u0DDA\u0DC1\u0DD3\u0DBA \u0DBA\u0DAD\u0DD4\u0DBB",
-    meaning_ta: "\u0B85\u0BAF\u0BB2\u0BCD \u0BB5\u0BBF\u0B9A\u0BC8",
-    explanation: "Attribute referencing the primary key of another table to enforce referential integrity."
-  },
-  {
-    term_en: "Data Redundancy",
-    meaning_si: "\u0DAF\u0DAD\u0DCA\u0DAD \u0D85\u0DAD\u0DD2\u0DBB\u0DD2\u0D9A\u0DCA\u0DAD\u0DAD\u0DCF\u0DC0",
-    meaning_ta: "\u0BA4\u0BB0\u0BB5\u0BC1 \u0BAE\u0BBF\u0B95\u0BC8\u0BAE\u0BC8",
-    explanation: "Unnecessary duplication of identical data across multiple places in a database."
-  },
-  {
-    term_en: "Redundancy",
-    meaning_si: "\u0D85\u0DAD\u0DD2\u0DBB\u0DD2\u0D9A\u0DCA\u0DAD\u0DAD\u0DCF\u0DC0",
-    meaning_ta: "\u0BAE\u0BBF\u0B95\u0BC8\u0BAE\u0BC8",
-    explanation: "Duplication of data or system components beyond what is strictly necessary."
-  },
-  {
-    term_en: "Data Integrity",
-    meaning_si: "\u0DAF\u0DAD\u0DCA\u0DAD \u0D85\u0D9B\u0DAB\u0DCA\u0DA9\u0DAD\u0DCF\u0DC0",
-    meaning_ta: "\u0BA4\u0BB0\u0BB5\u0BC1 \u0B92\u0BB0\u0BC1\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BBE\u0B9F\u0BC1",
-    explanation: "Accuracy, consistency, and reliability of data throughout its lifecycle."
-  },
-  {
-    term_en: "Relational Database",
-    meaning_si: "\u0DC3\u0DB8\u0DCA\u0DB6\u0DB1\u0DCA\u0DB0\u0DAD\u0DCF \u0DAF\u0DAD\u0DCA\u0DAD \u0DC3\u0DB8\u0DD4\u0DAF\u0DCF\u0DBA",
-    meaning_ta: "\u0B89\u0BB1\u0BB5\u0BC1\u0BA8\u0BBF\u0BB2\u0BC8\u0BA4\u0BCD \u0BA4\u0BB0\u0BB5\u0BC1\u0BA4\u0BCD\u0BA4\u0BB3\u0BAE\u0BCD",
-    explanation: "Database storing structured data in linked tables (relations) of rows and columns."
-  },
-  {
-    term_en: "SQL",
-    meaning_si: "\u0DC0\u0DCA\u200D\u0DBA\u0DD4\u0DC4\u0D9C\u0DAD \u0DC0\u0DD2\u0DB8\u0DC3\u0DD4\u0DB8\u0DCA \u0DB7\u0DCF\u0DC2\u0DCF\u0DC0",
-    meaning_ta: "\u0B95\u0B9F\u0BCD\u0B9F\u0BAE\u0BC8\u0B95\u0BCD\u0B95\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F \u0BB5\u0BBF\u0BA9\u0BB5\u0BB2\u0BCD \u0BAE\u0BCA\u0BB4\u0BBF (SQL)",
-    explanation: "Standard programming language used to query, define, and manipulate relational databases."
-  },
-  {
-    term_en: "Transaction",
-    meaning_si: "\u0D9C\u0DB1\u0DD4\u0DAF\u0DD9\u0DB1\u0DD4\u0DC0",
-    meaning_ta: "\u0BAA\u0BB0\u0BBF\u0BB5\u0BB0\u0BCD\u0BA4\u0BCD\u0BA4\u0BA9\u0BC8 (Transaction)",
-    explanation: "Logical unit of database work that executes completely or rolls back cleanly (ACID properties)."
-  },
-  {
-    term_en: "Algorithm",
-    meaning_si: "\u0D87\u0DBD\u0DCA\u0D9C\u0DDC\u0DBB\u0DD2\u0DAD\u0DB8\u0DBA",
-    meaning_ta: "\u0BAA\u0B9F\u0BBF\u0BAE\u0BC1\u0BB1\u0BC8\u0BA4\u0BCD \u0BA4\u0BC0\u0BB0\u0BCD\u0BB5\u0BC1 (Algorithm)",
-    explanation: "Finite, unambiguous sequence of step-by-step instructions to solve a computational problem."
-  },
-  {
-    term_en: "Data Structure",
-    meaning_si: "\u0DAF\u0DAD\u0DCA\u0DAD \u0DC0\u0DCA\u200D\u0DBA\u0DD4\u0DC4\u0DBA",
-    meaning_ta: "\u0BA4\u0BB0\u0BB5\u0BC1\u0B95\u0BCD \u0B95\u0B9F\u0BCD\u0B9F\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1",
-    explanation: "Specialized format for organizing, storing, and accessing data efficiently in memory."
-  },
-  {
-    term_en: "Binary Tree",
-    meaning_si: "\u0DAF\u0DCA\u0DC0\u0DD2\u0DB8\u0DBA \u0D9C\u0DC3",
-    meaning_ta: "\u0B87\u0BB0\u0BC1\u0BAE \u0BAE\u0BB0\u0BAE\u0BCD (Binary Tree)",
-    explanation: "Hierarchical tree data structure in which each node has at most two children."
-  },
-  {
-    term_en: "Recursion",
-    meaning_si: "\u0DB4\u0DD4\u0DB1\u0DBB\u0DCF\u0DC0\u0DBB\u0DCA\u0DAD\u0DB1\u0DBA",
-    meaning_ta: "\u0BAE\u0BC0\u0BB3\u0BCD\u0B9A\u0BC1\u0BB0\u0BC1\u0BB3\u0BCD (Recursion)",
-    explanation: "Technique where a function solves a problem by calling itself on smaller subproblems."
-  },
-  {
-    term_en: "Operating System",
-    meaning_si: "\u0DB8\u0DD9\u0DC4\u0DD9\u0DBA\u0DD4\u0DB8\u0DCA \u0DB4\u0DAF\u0DCA\u0DB0\u0DAD\u0DD2\u0DBA",
-    meaning_ta: "\u0B87\u0BAF\u0B95\u0BCD\u0B95 \u0BAE\u0BC1\u0BB1\u0BC8\u0BAE\u0BC8",
-    explanation: "System software managing computer hardware, memory, processes, and user applications."
-  },
-  {
-    term_en: "Process Scheduling",
-    meaning_si: "\u0D9A\u0DCA\u200D\u0DBB\u0DD2\u0DBA\u0DCF\u0DC0\u0DBD\u0DD2 \u0D9A\u0DCF\u0DBD\u0DC3\u0DA7\u0DC4\u0DB1\u0DCA\u0D9C\u0DAD \u0D9A\u0DD2\u0DBB\u0DD3\u0DB8",
-    meaning_ta: "\u0B9A\u0BC6\u0BAF\u0BB2\u0BCD\u0BAE\u0BC1\u0BB1\u0BC8 \u0BA4\u0BBF\u0B9F\u0BCD\u0B9F\u0BAE\u0BBF\u0B9F\u0BB2\u0BCD",
-    explanation: "OS mechanism deciding which ready process gets CPU execution time and in what order."
-  },
-  {
-    term_en: "Deadlock",
-    meaning_si: "\u0D85\u0DC0\u0DC4\u0DD2\u0DBB\u0DAD\u0DCF\u0DC0 (Deadlock)",
-    meaning_ta: "\u0BAE\u0BC1\u0B9F\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Deadlock)",
-    explanation: "State where two or more processes wait indefinitely for resources held by one another."
-  },
-  {
-    term_en: "Virtual Memory",
-    meaning_si: "\u0D85\u0DAD\u0DAE\u0DCA\u200D\u0DBA \u0DB8\u0DAD\u0D9A\u0DBA",
-    meaning_ta: "\u0BAE\u0BC6\u0BAF\u0BCD\u0BA8\u0BBF\u0B95\u0BB0\u0BCD \u0BA8\u0BBF\u0BA9\u0BC8\u0BB5\u0B95\u0BAE\u0BCD",
-    explanation: "Memory management technique extending physical RAM using disk storage via paging."
-  },
-  {
-    term_en: "OSI Model",
-    meaning_si: "OSI \u0DC3\u0DCA\u0DAD\u0DBB \u0D86\u0D9A\u0DD8\u0DAD\u0DD2\u0DBA",
-    meaning_ta: "OSI \u0BAA\u0BBF\u0BA3\u0BC8\u0BAF \u0B85\u0B9F\u0BC1\u0B95\u0BCD\u0B95\u0BC1 \u0BAE\u0BBE\u0BA4\u0BBF\u0BB0\u0BBF",
-    explanation: "Seven-layer conceptual framework standardizing how network protocols communicate."
-  },
-  {
-    term_en: "HTTP",
-    meaning_si: "\u0D85\u0DB0\u0DD2\u0DB4\u0DD9\u0DC5 \u0DC4\u0DD4\u0DC0\u0DB8\u0DCF\u0DBB\u0DD4 \u0DB4\u0DCA\u200D\u0DBB\u0DDC\u0DA7\u0DDD\u0D9A\u0DDD\u0DBD\u0DBA",
-    meaning_ta: "\u0BAE\u0BC0\u0BAF\u0BC1\u0BB0\u0BC8 \u0BAA\u0BB0\u0BBF\u0BAE\u0BBE\u0BB1\u0BCD\u0BB1 \u0BA8\u0BC6\u0BB1\u0BBF\u0BAE\u0BC1\u0BB1\u0BC8 (HTTP)",
-    explanation: "Application-layer request-response protocol powering communication on the World Wide Web."
-  },
-  {
-    term_en: "REST",
-    meaning_si: "RESTful \u0DC0\u0DD9\u0DB6\u0DCA \u0DC3\u0DDA\u0DC0\u0DCF \u0D9C\u0DD8\u0DC4 \u0DB1\u0DD2\u0DBB\u0DCA\u0DB8\u0DCF\u0DAB\u0DBA",
-    meaning_ta: "REST \u0B95\u0B9F\u0BCD\u0B9F\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1 \u0BAA\u0BBE\u0BA3\u0BBF",
-    explanation: "Stateless architectural style for designing networked APIs over standard HTTP methods."
-  },
-  {
-    term_en: "API",
-    meaning_si: "\u0DBA\u0DD9\u0DAF\u0DD4\u0DB8\u0DCA \u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DBD\u0DDA\u0D9B\u0DB1 \u0D85\u0DAD\u0DD4\u0DBB\u0DD4\u0DB8\u0DD4\u0DC4\u0DD4\u0DAB\u0DAD",
-    meaning_ta: "\u0BAA\u0BAF\u0BA9\u0BCD\u0BAA\u0BBE\u0B9F\u0BCD\u0B9F\u0BC1 \u0BA8\u0BBF\u0BB0\u0BB2\u0BBE\u0B95\u0BCD\u0B95 \u0B87\u0B9F\u0BC8\u0BAE\u0BC1\u0B95\u0BAE\u0BCD (API)",
-    explanation: "Defined contract enabling different software components or services to communicate cleanly."
-  },
-  {
-    term_en: "Authentication",
-    meaning_si: "\u0DC3\u0DAD\u0DCA\u200D\u0DBA\u0DCF\u0DB4\u0DB1\u0DBA / \u0D85\u0DB1\u0DB1\u0DCA\u200D\u0DBA\u0DAD\u0DCF \u0DAD\u0DC4\u0DC0\u0DD4\u0DBB\u0DD4 \u0D9A\u0DD2\u0DBB\u0DD3\u0DB8",
-    meaning_ta: "\u0B85\u0B99\u0BCD\u0B95\u0BC0\u0B95\u0BBE\u0BB0 \u0B9A\u0BB0\u0BBF\u0BAA\u0BBE\u0BB0\u0BCD\u0BAA\u0BCD\u0BAA\u0BC1",
-    explanation: "Verifying the identity of a user or system before granting access."
-  },
-  {
-    term_en: "Encryption",
-    meaning_si: "\u0DC3\u0D82\u0D9A\u0DDA\u0DAD\u0DCF\u0D82\u0D9A\u0DB1\u0DBA",
-    meaning_ta: "\u0BAE\u0BB1\u0BC8\u0BAF\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD",
-    explanation: "Converting readable plaintext into unreadable ciphertext to protect confidentiality."
-  },
-  {
-    term_en: "Debugging",
-    meaning_si: "\u0DAF\u0DDD\u0DC2 \u0DB1\u0DD2\u0DBB\u0DCF\u0D9A\u0DBB\u0DAB\u0DBA",
-    meaning_ta: "\u0BAA\u0BBF\u0BB4\u0BC8 \u0BA4\u0BBF\u0BB0\u0BC1\u0BA4\u0BCD\u0BA4\u0BAE\u0BCD",
-    explanation: "Locating, analyzing, and fixing errors or unexpected behaviors in software code."
-  },
-  {
-    term_en: "Testing",
-    meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0DB4\u0DBB\u0DD3\u0D9A\u0DCA\u0DC2\u0DCF\u0DC0",
-    meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B9A\u0BCB\u0BA4\u0BA9\u0BC8",
-    explanation: "Executing software under controlled conditions to detect defects and verify requirements."
-  }
-];
-var NON_TECHNICAL_STOPWORDS = /* @__PURE__ */ new Set([
-  "chapter",
-  "lecture",
-  "slide",
-  "slides",
-  "unit",
-  "module",
-  "section",
-  "page",
-  "week",
-  "part",
-  "topic",
-  "introduction",
-  "introduction to",
-  "overview",
-  "summary",
-  "conclusion",
-  "university",
-  "faculty",
-  "department",
-  "dept",
-  "course",
-  "course code",
-  "course title",
-  "credit value",
-  "subject",
-  "semester",
-  "lecturer",
-  "probationary",
-  "professor",
-  "instructor",
-  "student",
-  "students",
-  "assignment",
-  "exam",
-  "intended learning",
-  "learning outcomes",
-  "vavuniya",
-  "colombo",
-  "moratuwa",
-  "peradeniya",
-  "the",
-  "this",
-  "that"
-]);
-var PLACEHOLDER_PATTERNS = ["\u0DC0\u0DD2\u0DC2\u0DBA \u0DB4\u0DAF\u0DBA", "\u0BA4\u0BCA\u0BB4\u0BBF\u0BB2\u0BCD\u0BA8\u0BC1\u0B9F\u0BCD\u0BAA\u0B9A\u0BCD \u0B9A\u0BCA\u0BB2\u0BCD", "placeholder", "n/a", "unknown"];
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -768,10 +421,368 @@ function filterGlossaryItems(items, sourceText, enforceSourceGrounding = false) 
   }
   return clean;
 }
+var TECHNICAL_GLOSSARY_KB, NON_TECHNICAL_STOPWORDS, PLACEHOLDER_PATTERNS;
+var init_glossaryKb = __esm({
+  "server/glossaryKb.ts"() {
+    TECHNICAL_GLOSSARY_KB = [
+      {
+        term_en: "Software Engineering",
+        meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0D89\u0D82\u0DA2\u0DD2\u0DB1\u0DDA\u0DBB\u0DD4 \u0DC0\u0DD2\u0DAF\u0DCA\u200D\u0DBA\u0DCF\u0DC0",
+        meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0BAA\u0BCA\u0BB1\u0BBF\u0BAF\u0BBF\u0BAF\u0BB2\u0BCD",
+        explanation: "Systematic application of engineering principles to design, develop, test, and maintain software systems."
+      },
+      {
+        term_en: "Software Development Life Cycle",
+        meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0DC3\u0D82\u0DC0\u0DBB\u0DCA\u0DB0\u0DB1 \u0DA2\u0DD3\u0DC0\u0DB1 \u0DA0\u0D9A\u0DCA\u200D\u0DBB\u0DBA (SDLC)",
+        meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B89\u0BB0\u0BC1\u0BB5\u0BBE\u0B95\u0BCD\u0B95 \u0BB5\u0BBE\u0BB4\u0BCD\u0B95\u0BCD\u0B95\u0BC8\u0B9A\u0BCD \u0B9A\u0BC1\u0BB4\u0BB1\u0BCD\u0B9A\u0BBF (SDLC)",
+        explanation: "Structured sequence of phases (planning, requirements, design, coding, testing, maintenance) used to build software."
+      },
+      {
+        term_en: "SDLC",
+        meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0DC3\u0D82\u0DC0\u0DBB\u0DCA\u0DB0\u0DB1 \u0DA2\u0DD3\u0DC0\u0DB1 \u0DA0\u0D9A\u0DCA\u200D\u0DBB\u0DBA",
+        meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B89\u0BB0\u0BC1\u0BB5\u0BBE\u0B95\u0BCD\u0B95 \u0BB5\u0BBE\u0BB4\u0BCD\u0B95\u0BCD\u0B95\u0BC8\u0B9A\u0BCD \u0B9A\u0BC1\u0BB4\u0BB1\u0BCD\u0B9A\u0BBF",
+        explanation: "Framework defining the stages of software creation from initial requirements analysis to deployment and maintenance."
+      },
+      {
+        term_en: "Agile",
+        meaning_si: "\u0DA0\u0DB4\u0DBD / \u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DC0\u0DDA\u0DAF\u0DD3 \u0DB4\u0DD4\u0DB1\u0DBB\u0DCF\u0DC0\u0DBB\u0DCA\u0DAD\u0DB1 \u0DC3\u0D82\u0DC0\u0DBB\u0DCA\u0DB0\u0DB1\u0DBA",
+        meaning_ta: "\u0BB5\u0BBF\u0BB0\u0BC8\u0BB5\u0BC1 \u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B89\u0BB0\u0BC1\u0BB5\u0BBE\u0B95\u0BCD\u0B95 \u0BAE\u0BC1\u0BB1\u0BC8\u0BAE\u0BC8 (Agile)",
+        explanation: "Iterative software development approach emphasizing short delivery cycles, continuous feedback, and adaptability."
+      },
+      {
+        term_en: "Waterfall",
+        meaning_si: "\u0DAF\u0DD2\u0DBA\u0D87\u0DBD\u0DD2 \u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DC0\u0DDA\u0DAF\u0DBA",
+        meaning_ta: "\u0BA8\u0BC0\u0BB0\u0BCD\u0BB5\u0BC0\u0BB4\u0BCD\u0B9A\u0BCD\u0B9A\u0BBF \u0BAE\u0BBE\u0BA4\u0BBF\u0BB0\u0BBF (Waterfall)",
+        explanation: "Sequential software process model where each phase must finish before the next begins."
+      },
+      {
+        term_en: "Scrum",
+        meaning_si: "\u0DC3\u0DCA\u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DCA \u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DC0\u0DDA\u0DAF\u0DBA",
+        meaning_ta: "\u0BB8\u0BCD\u0B95\u0BCD\u0BB0\u0BAE\u0BCD \u0B9A\u0BC6\u0BAF\u0BB2\u0BCD\u0BAE\u0BC1\u0BB1\u0BC8",
+        explanation: "Popular Agile framework organizing work into fixed-length sprints with defined team roles and daily stand-ups."
+      },
+      {
+        term_en: "Sprint",
+        meaning_si: "\u0D9A\u0DD9\u0DA7\u0DD2 \u0DC3\u0D82\u0DC0\u0DBB\u0DCA\u0DB0\u0DB1 \u0DC0\u0DCF\u0DBB\u0DBA",
+        meaning_ta: "\u0B95\u0BC1\u0BB1\u0BC1\u0B95\u0BBF\u0BAF \u0B89\u0BB0\u0BC1\u0BB5\u0BBE\u0B95\u0BCD\u0B95\u0B9A\u0BCD \u0B9A\u0BC1\u0BB4\u0BB1\u0BCD\u0B9A\u0BBF (Sprint)",
+        explanation: "Time-boxed iteration (typically 1\u20134 weeks) in Agile/Scrum during which a usable increment is completed."
+      },
+      {
+        term_en: "Requirements Engineering",
+        meaning_si: "\u0D85\u0DC0\u0DC1\u0DCA\u200D\u0DBA\u0DAD\u0DCF \u0D89\u0D82\u0DA2\u0DD2\u0DB1\u0DDA\u0DBB\u0DD4\u0D9A\u0DBB\u0DAB\u0DBA",
+        meaning_ta: "\u0BA4\u0BC7\u0BB5\u0BC8\u0B95\u0BB3\u0BCD \u0BAA\u0BCA\u0BB1\u0BBF\u0BAF\u0BBF\u0BAF\u0BB2\u0BCD",
+        explanation: "Process of eliciting, analyzing, specifying, and validating stakeholder needs for a software system."
+      },
+      {
+        term_en: "Functional Requirement",
+        meaning_si: "\u0D9A\u0DCA\u200D\u0DBB\u0DD2\u0DBA\u0DCF\u0D9A\u0DCF\u0DBB\u0DD3 \u0D85\u0DC0\u0DC1\u0DCA\u200D\u0DBA\u0DAD\u0DCF\u0DC0\u0DBA",
+        meaning_ta: "\u0B9A\u0BC6\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B9F\u0BCD\u0B9F\u0BC1\u0BA4\u0BCD \u0BA4\u0BC7\u0BB5\u0BC8",
+        explanation: "Specification describing a specific behavior, service, or function a software system must perform."
+      },
+      {
+        term_en: "Non-Functional Requirement",
+        meaning_si: "\u0D9A\u0DCA\u200D\u0DBB\u0DD2\u0DBA\u0DCF\u0D9A\u0DCF\u0DBB\u0DD3 \u0DB1\u0DDC\u0DC0\u0DB1 \u0D85\u0DC0\u0DC1\u0DCA\u200D\u0DBA\u0DAD\u0DCF\u0DC0\u0DBA",
+        meaning_ta: "\u0B9A\u0BC6\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B9F\u0BB1\u0BCD\u0BB1 \u0BA4\u0BC7\u0BB5\u0BC8",
+        explanation: "Quality attribute or constraint on a system, such as security, performance, reliability, or usability."
+      },
+      {
+        term_en: "Software Architecture",
+        meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0D9C\u0DD8\u0DC4 \u0DB1\u0DD2\u0DBB\u0DCA\u0DB8\u0DCF\u0DAB \u0DC1\u0DD2\u0DBD\u0DCA\u0DB4\u0DBA",
+        meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B95\u0B9F\u0BCD\u0B9F\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1",
+        explanation: "High-level structural organization of software components, their relationships, and design principles."
+      },
+      {
+        term_en: "Verification",
+        meaning_si: "\u0DC3\u0DAD\u0DCA\u200D\u0DBA\u0DCF\u0DB4\u0DB1\u0DBA",
+        meaning_ta: "\u0B9A\u0BB0\u0BBF\u0BAA\u0BBE\u0BB0\u0BCD\u0BA4\u0BCD\u0BA4\u0BB2\u0BCD",
+        explanation: "Checking whether software conforms to its technical specification ('Are we building the product right?')."
+      },
+      {
+        term_en: "Validation",
+        meaning_si: "\u0DC0\u0DBD\u0D82\u0D9C\u0DD4\u0D9A\u0DBB\u0DAB\u0DBA",
+        meaning_ta: "\u0B89\u0BB1\u0BC1\u0BA4\u0BBF\u0BAA\u0BCD\u0BAA\u0B9F\u0BC1\u0BA4\u0BCD\u0BA4\u0BB2\u0BCD",
+        explanation: "Checking whether software meets real user needs ('Are we building the right product?')."
+      },
+      {
+        term_en: "Quality Assurance",
+        meaning_si: "\u0DAD\u0DAD\u0DCA\u0DAD\u0DCA\u0DC0 \u0DC3\u0DC4\u0DAD\u0DD2\u0D9A\u0DBA",
+        meaning_ta: "\u0BA4\u0BB0 \u0B89\u0BB1\u0BC1\u0BA4\u0BBF\u0BAA\u0BCD\u0BAA\u0BBE\u0B9F\u0BC1",
+        explanation: "Planned systematic activities ensuring software processes and products meet quality standards."
+      },
+      {
+        term_en: "Maintainability",
+        meaning_si: "\u0DB1\u0DA9\u0DAD\u0DCA\u0DAD\u0DD4 \u0D9A\u0DD2\u0DBB\u0DD3\u0DB8\u0DDA \u0DC4\u0DD0\u0D9A\u0DD2\u0DBA\u0DCF\u0DC0",
+        meaning_ta: "\u0BAA\u0BB0\u0BBE\u0BAE\u0BB0\u0BBF\u0BAA\u0BCD\u0BAA\u0BC1\u0BA4\u0BCD \u0BA4\u0BA9\u0BCD\u0BAE\u0BC8",
+        explanation: "Ease with which software can be modified to fix defects, improve performance, or adapt to new needs."
+      },
+      {
+        term_en: "Prototype",
+        meaning_si: "\u0DB8\u0DD6\u0DBD\u0DCF\u0D9A\u0DD8\u0DAD\u0DD2\u0DBA",
+        meaning_ta: "\u0BAE\u0BC1\u0BA9\u0BCD\u0BAE\u0BBE\u0BA4\u0BBF\u0BB0\u0BBF (Prototype)",
+        explanation: "Early working model built to test design concepts and gather user feedback before full implementation."
+      },
+      {
+        term_en: "Use Case",
+        meaning_si: "\u0DB7\u0DCF\u0DC0\u0DD2\u0DAD \u0D85\u0DC0\u0DC3\u0DCA\u0DAE\u0DCF\u0DC0",
+        meaning_ta: "\u0BAA\u0BAF\u0BA9\u0BCD\u0BAA\u0BBE\u0B9F\u0BCD\u0B9F\u0BC1 \u0BA8\u0BBF\u0BB2\u0BC8",
+        explanation: "Description of how an actor interacts with a system to achieve a specific goal."
+      },
+      {
+        term_en: "UML",
+        meaning_si: "\u0D92\u0D9A\u0DCF\u0DB6\u0DAF\u0DCA\u0DB0 \u0D86\u0D9A\u0DD8\u0DAD\u0DD2\u0D9A\u0DBB\u0DAB \u0DB7\u0DCF\u0DC2\u0DCF\u0DC0",
+        meaning_ta: "\u0B92\u0BB0\u0BC1\u0B99\u0BCD\u0B95\u0BBF\u0BA3\u0BC8\u0BA8\u0BCD\u0BA4 \u0BAE\u0BBE\u0BA4\u0BBF\u0BB0\u0BBF\u0BAF\u0BBE\u0B95\u0BCD\u0B95 \u0BAE\u0BCA\u0BB4\u0BBF (UML)",
+        explanation: "Standardized visual modeling language used to specify, visualize, and document software systems."
+      },
+      {
+        term_en: "Version Control",
+        meaning_si: "\u0D85\u0DB1\u0DD4\u0DC0\u0DCF\u0DAF \u0DB4\u0DCF\u0DBD\u0DB1\u0DBA",
+        meaning_ta: "\u0BAA\u0BA4\u0BBF\u0BAA\u0BCD\u0BAA\u0BC1\u0B95\u0BCD \u0B95\u0B9F\u0BCD\u0B9F\u0BC1\u0BAA\u0BCD\u0BAA\u0BBE\u0B9F\u0BC1",
+        explanation: "System that tracks source code changes over time and supports team collaboration (e.g., Git)."
+      },
+      {
+        term_en: "Stakeholder",
+        meaning_si: "\u0DB4\u0DCF\u0DBB\u0DCA\u0DC1\u0DCA\u0DC0\u0D9A\u0DBB\u0DD4",
+        meaning_ta: "\u0BAA\u0B99\u0BCD\u0B95\u0BC1\u0BA4\u0BBE\u0BB0\u0BB0\u0BCD",
+        explanation: "Any person or group (users, clients, developers, managers) affected by or involved in a project."
+      },
+      {
+        term_en: "Modularity",
+        meaning_si: "\u0DB8\u0DDC\u0DA9\u0DD2\u0DBA\u0DD4\u0DBD\u0DBB\u0DCA \u0DB6\u0DC0",
+        meaning_ta: "\u0B95\u0BC2\u0BB1\u0BC1\u0BA8\u0BBF\u0BB2\u0BC8 \u0BB5\u0B9F\u0BBF\u0BB5\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1 (Modularity)",
+        explanation: "Dividing a software system into independent, interchangeable components with clear interfaces."
+      },
+      {
+        term_en: "Abstraction",
+        meaning_si: "\u0DC0\u0DD2\u0DBA\u0DD4\u0D9A\u0DCA\u0DAD\u0D9A\u0DBB\u0DAB\u0DBA",
+        meaning_ta: "\u0B85\u0BB0\u0BC1\u0BB5\u0BAE\u0BBE\u0B95\u0BCD\u0B95\u0BB2\u0BCD (Abstraction)",
+        explanation: "Hiding complex internal implementation details while exposing only essential features."
+      },
+      {
+        term_en: "Encapsulation",
+        meaning_si: "\u0D86\u0DC0\u0DBB\u0DAB\u0DD3\u0D9A\u0DBB\u0DAB\u0DBA (Encapsulation)",
+        meaning_ta: "\u0B89\u0BB1\u0BC8\u0BAA\u0BCD\u0BAA\u0BCA\u0BA4\u0BBF\u0BAF\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Encapsulation)",
+        explanation: "Bundling data and methods operating on that data within a single unit while restricting direct access."
+      },
+      {
+        term_en: "Inheritance",
+        meaning_si: "\u0D8B\u0DBB\u0DD4\u0DB8\u0DBA",
+        meaning_ta: "\u0BAE\u0BB0\u0BAA\u0BC1\u0BB0\u0BBF\u0BAE\u0BAE\u0BCD",
+        explanation: "OOP mechanism allowing a class to acquire properties and behaviors from a parent class."
+      },
+      {
+        term_en: "Polymorphism",
+        meaning_si: "\u0DB6\u0DC4\u0DD4\u0DBB\u0DD6\u0DB4\u0DAD\u0DCF\u0DC0",
+        meaning_ta: "\u0BAA\u0BB2\u0BCD\u0BB2\u0BC1\u0BB0\u0BC1\u0BA4\u0BCD\u0BA4\u0BCB\u0BB1\u0BCD\u0BB1\u0BAE\u0BCD",
+        explanation: "Ability of different classes to respond to the same interface or method call in class-specific ways."
+      },
+      {
+        term_en: "Database Normalization",
+        meaning_si: "\u0DAF\u0DAD\u0DCA\u0DAD \u0DC3\u0DB8\u0DD4\u0DAF\u0DCF\u0DBA \u0DC3\u0DCF\u0DB8\u0DCF\u0DB1\u0DCA\u200D\u0DBA\u0D9A\u0DBB\u0DAB\u0DBA",
+        meaning_ta: "\u0BA4\u0BB0\u0BB5\u0BC1\u0BA4\u0BCD\u0BA4\u0BB3 \u0B87\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD",
+        explanation: "Organizing relational tables to reduce data redundancy and improve data integrity."
+      },
+      {
+        term_en: "Normalization",
+        meaning_si: "\u0DC3\u0DCF\u0DB8\u0DCF\u0DB1\u0DCA\u200D\u0DBA\u0D9A\u0DBB\u0DAB\u0DBA",
+        meaning_ta: "\u0B87\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Normalization)",
+        explanation: "Structuring relational tables through normal forms (1NF, 2NF, 3NF) to prevent update anomalies."
+      },
+      {
+        term_en: "Primary Key",
+        meaning_si: "\u0DB4\u0DCA\u200D\u0DBB\u0DCF\u0DAE\u0DB8\u0DD2\u0D9A \u0DBA\u0DAD\u0DD4\u0DBB",
+        meaning_ta: "\u0BAE\u0BC1\u0BA4\u0BA9\u0BCD\u0BAE\u0BC8 \u0BB5\u0BBF\u0B9A\u0BC8",
+        explanation: "Column or combination of columns that uniquely identifies every row in a relational database table."
+      },
+      {
+        term_en: "Foreign Key",
+        meaning_si: "\u0DC0\u0DD2\u0DAF\u0DDA\u0DC1\u0DD3\u0DBA \u0DBA\u0DAD\u0DD4\u0DBB",
+        meaning_ta: "\u0B85\u0BAF\u0BB2\u0BCD \u0BB5\u0BBF\u0B9A\u0BC8",
+        explanation: "Attribute referencing the primary key of another table to enforce referential integrity."
+      },
+      {
+        term_en: "Data Redundancy",
+        meaning_si: "\u0DAF\u0DAD\u0DCA\u0DAD \u0D85\u0DAD\u0DD2\u0DBB\u0DD2\u0D9A\u0DCA\u0DAD\u0DAD\u0DCF\u0DC0",
+        meaning_ta: "\u0BA4\u0BB0\u0BB5\u0BC1 \u0BAE\u0BBF\u0B95\u0BC8\u0BAE\u0BC8",
+        explanation: "Unnecessary duplication of identical data across multiple places in a database."
+      },
+      {
+        term_en: "Redundancy",
+        meaning_si: "\u0D85\u0DAD\u0DD2\u0DBB\u0DD2\u0D9A\u0DCA\u0DAD\u0DAD\u0DCF\u0DC0",
+        meaning_ta: "\u0BAE\u0BBF\u0B95\u0BC8\u0BAE\u0BC8",
+        explanation: "Duplication of data or system components beyond what is strictly necessary."
+      },
+      {
+        term_en: "Data Integrity",
+        meaning_si: "\u0DAF\u0DAD\u0DCA\u0DAD \u0D85\u0D9B\u0DAB\u0DCA\u0DA9\u0DAD\u0DCF\u0DC0",
+        meaning_ta: "\u0BA4\u0BB0\u0BB5\u0BC1 \u0B92\u0BB0\u0BC1\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BBE\u0B9F\u0BC1",
+        explanation: "Accuracy, consistency, and reliability of data throughout its lifecycle."
+      },
+      {
+        term_en: "Relational Database",
+        meaning_si: "\u0DC3\u0DB8\u0DCA\u0DB6\u0DB1\u0DCA\u0DB0\u0DAD\u0DCF \u0DAF\u0DAD\u0DCA\u0DAD \u0DC3\u0DB8\u0DD4\u0DAF\u0DCF\u0DBA",
+        meaning_ta: "\u0B89\u0BB1\u0BB5\u0BC1\u0BA8\u0BBF\u0BB2\u0BC8\u0BA4\u0BCD \u0BA4\u0BB0\u0BB5\u0BC1\u0BA4\u0BCD\u0BA4\u0BB3\u0BAE\u0BCD",
+        explanation: "Database storing structured data in linked tables (relations) of rows and columns."
+      },
+      {
+        term_en: "SQL",
+        meaning_si: "\u0DC0\u0DCA\u200D\u0DBA\u0DD4\u0DC4\u0D9C\u0DAD \u0DC0\u0DD2\u0DB8\u0DC3\u0DD4\u0DB8\u0DCA \u0DB7\u0DCF\u0DC2\u0DCF\u0DC0",
+        meaning_ta: "\u0B95\u0B9F\u0BCD\u0B9F\u0BAE\u0BC8\u0B95\u0BCD\u0B95\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F \u0BB5\u0BBF\u0BA9\u0BB5\u0BB2\u0BCD \u0BAE\u0BCA\u0BB4\u0BBF (SQL)",
+        explanation: "Standard programming language used to query, define, and manipulate relational databases."
+      },
+      {
+        term_en: "Transaction",
+        meaning_si: "\u0D9C\u0DB1\u0DD4\u0DAF\u0DD9\u0DB1\u0DD4\u0DC0",
+        meaning_ta: "\u0BAA\u0BB0\u0BBF\u0BB5\u0BB0\u0BCD\u0BA4\u0BCD\u0BA4\u0BA9\u0BC8 (Transaction)",
+        explanation: "Logical unit of database work that executes completely or rolls back cleanly (ACID properties)."
+      },
+      {
+        term_en: "Algorithm",
+        meaning_si: "\u0D87\u0DBD\u0DCA\u0D9C\u0DDC\u0DBB\u0DD2\u0DAD\u0DB8\u0DBA",
+        meaning_ta: "\u0BAA\u0B9F\u0BBF\u0BAE\u0BC1\u0BB1\u0BC8\u0BA4\u0BCD \u0BA4\u0BC0\u0BB0\u0BCD\u0BB5\u0BC1 (Algorithm)",
+        explanation: "Finite, unambiguous sequence of step-by-step instructions to solve a computational problem."
+      },
+      {
+        term_en: "Data Structure",
+        meaning_si: "\u0DAF\u0DAD\u0DCA\u0DAD \u0DC0\u0DCA\u200D\u0DBA\u0DD4\u0DC4\u0DBA",
+        meaning_ta: "\u0BA4\u0BB0\u0BB5\u0BC1\u0B95\u0BCD \u0B95\u0B9F\u0BCD\u0B9F\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1",
+        explanation: "Specialized format for organizing, storing, and accessing data efficiently in memory."
+      },
+      {
+        term_en: "Binary Tree",
+        meaning_si: "\u0DAF\u0DCA\u0DC0\u0DD2\u0DB8\u0DBA \u0D9C\u0DC3",
+        meaning_ta: "\u0B87\u0BB0\u0BC1\u0BAE \u0BAE\u0BB0\u0BAE\u0BCD (Binary Tree)",
+        explanation: "Hierarchical tree data structure in which each node has at most two children."
+      },
+      {
+        term_en: "Recursion",
+        meaning_si: "\u0DB4\u0DD4\u0DB1\u0DBB\u0DCF\u0DC0\u0DBB\u0DCA\u0DAD\u0DB1\u0DBA",
+        meaning_ta: "\u0BAE\u0BC0\u0BB3\u0BCD\u0B9A\u0BC1\u0BB0\u0BC1\u0BB3\u0BCD (Recursion)",
+        explanation: "Technique where a function solves a problem by calling itself on smaller subproblems."
+      },
+      {
+        term_en: "Operating System",
+        meaning_si: "\u0DB8\u0DD9\u0DC4\u0DD9\u0DBA\u0DD4\u0DB8\u0DCA \u0DB4\u0DAF\u0DCA\u0DB0\u0DAD\u0DD2\u0DBA",
+        meaning_ta: "\u0B87\u0BAF\u0B95\u0BCD\u0B95 \u0BAE\u0BC1\u0BB1\u0BC8\u0BAE\u0BC8",
+        explanation: "System software managing computer hardware, memory, processes, and user applications."
+      },
+      {
+        term_en: "Process Scheduling",
+        meaning_si: "\u0D9A\u0DCA\u200D\u0DBB\u0DD2\u0DBA\u0DCF\u0DC0\u0DBD\u0DD2 \u0D9A\u0DCF\u0DBD\u0DC3\u0DA7\u0DC4\u0DB1\u0DCA\u0D9C\u0DAD \u0D9A\u0DD2\u0DBB\u0DD3\u0DB8",
+        meaning_ta: "\u0B9A\u0BC6\u0BAF\u0BB2\u0BCD\u0BAE\u0BC1\u0BB1\u0BC8 \u0BA4\u0BBF\u0B9F\u0BCD\u0B9F\u0BAE\u0BBF\u0B9F\u0BB2\u0BCD",
+        explanation: "OS mechanism deciding which ready process gets CPU execution time and in what order."
+      },
+      {
+        term_en: "Deadlock",
+        meaning_si: "\u0D85\u0DC0\u0DC4\u0DD2\u0DBB\u0DAD\u0DCF\u0DC0 (Deadlock)",
+        meaning_ta: "\u0BAE\u0BC1\u0B9F\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Deadlock)",
+        explanation: "State where two or more processes wait indefinitely for resources held by one another."
+      },
+      {
+        term_en: "Virtual Memory",
+        meaning_si: "\u0D85\u0DAD\u0DAE\u0DCA\u200D\u0DBA \u0DB8\u0DAD\u0D9A\u0DBA",
+        meaning_ta: "\u0BAE\u0BC6\u0BAF\u0BCD\u0BA8\u0BBF\u0B95\u0BB0\u0BCD \u0BA8\u0BBF\u0BA9\u0BC8\u0BB5\u0B95\u0BAE\u0BCD",
+        explanation: "Memory management technique extending physical RAM using disk storage via paging."
+      },
+      {
+        term_en: "OSI Model",
+        meaning_si: "OSI \u0DC3\u0DCA\u0DAD\u0DBB \u0D86\u0D9A\u0DD8\u0DAD\u0DD2\u0DBA",
+        meaning_ta: "OSI \u0BAA\u0BBF\u0BA3\u0BC8\u0BAF \u0B85\u0B9F\u0BC1\u0B95\u0BCD\u0B95\u0BC1 \u0BAE\u0BBE\u0BA4\u0BBF\u0BB0\u0BBF",
+        explanation: "Seven-layer conceptual framework standardizing how network protocols communicate."
+      },
+      {
+        term_en: "HTTP",
+        meaning_si: "\u0D85\u0DB0\u0DD2\u0DB4\u0DD9\u0DC5 \u0DC4\u0DD4\u0DC0\u0DB8\u0DCF\u0DBB\u0DD4 \u0DB4\u0DCA\u200D\u0DBB\u0DDC\u0DA7\u0DDD\u0D9A\u0DDD\u0DBD\u0DBA",
+        meaning_ta: "\u0BAE\u0BC0\u0BAF\u0BC1\u0BB0\u0BC8 \u0BAA\u0BB0\u0BBF\u0BAE\u0BBE\u0BB1\u0BCD\u0BB1 \u0BA8\u0BC6\u0BB1\u0BBF\u0BAE\u0BC1\u0BB1\u0BC8 (HTTP)",
+        explanation: "Application-layer request-response protocol powering communication on the World Wide Web."
+      },
+      {
+        term_en: "REST",
+        meaning_si: "RESTful \u0DC0\u0DD9\u0DB6\u0DCA \u0DC3\u0DDA\u0DC0\u0DCF \u0D9C\u0DD8\u0DC4 \u0DB1\u0DD2\u0DBB\u0DCA\u0DB8\u0DCF\u0DAB\u0DBA",
+        meaning_ta: "REST \u0B95\u0B9F\u0BCD\u0B9F\u0BAE\u0BC8\u0BAA\u0BCD\u0BAA\u0BC1 \u0BAA\u0BBE\u0BA3\u0BBF",
+        explanation: "Stateless architectural style for designing networked APIs over standard HTTP methods."
+      },
+      {
+        term_en: "API",
+        meaning_si: "\u0DBA\u0DD9\u0DAF\u0DD4\u0DB8\u0DCA \u0D9A\u0DCA\u200D\u0DBB\u0DB8\u0DBD\u0DDA\u0D9B\u0DB1 \u0D85\u0DAD\u0DD4\u0DBB\u0DD4\u0DB8\u0DD4\u0DC4\u0DD4\u0DAB\u0DAD",
+        meaning_ta: "\u0BAA\u0BAF\u0BA9\u0BCD\u0BAA\u0BBE\u0B9F\u0BCD\u0B9F\u0BC1 \u0BA8\u0BBF\u0BB0\u0BB2\u0BBE\u0B95\u0BCD\u0B95 \u0B87\u0B9F\u0BC8\u0BAE\u0BC1\u0B95\u0BAE\u0BCD (API)",
+        explanation: "Defined contract enabling different software components or services to communicate cleanly."
+      },
+      {
+        term_en: "Authentication",
+        meaning_si: "\u0DC3\u0DAD\u0DCA\u200D\u0DBA\u0DCF\u0DB4\u0DB1\u0DBA / \u0D85\u0DB1\u0DB1\u0DCA\u200D\u0DBA\u0DAD\u0DCF \u0DAD\u0DC4\u0DC0\u0DD4\u0DBB\u0DD4 \u0D9A\u0DD2\u0DBB\u0DD3\u0DB8",
+        meaning_ta: "\u0B85\u0B99\u0BCD\u0B95\u0BC0\u0B95\u0BBE\u0BB0 \u0B9A\u0BB0\u0BBF\u0BAA\u0BBE\u0BB0\u0BCD\u0BAA\u0BCD\u0BAA\u0BC1",
+        explanation: "Verifying the identity of a user or system before granting access."
+      },
+      {
+        term_en: "Encryption",
+        meaning_si: "\u0DC3\u0D82\u0D9A\u0DDA\u0DAD\u0DCF\u0D82\u0D9A\u0DB1\u0DBA",
+        meaning_ta: "\u0BAE\u0BB1\u0BC8\u0BAF\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD",
+        explanation: "Converting readable plaintext into unreadable ciphertext to protect confidentiality."
+      },
+      {
+        term_en: "Debugging",
+        meaning_si: "\u0DAF\u0DDD\u0DC2 \u0DB1\u0DD2\u0DBB\u0DCF\u0D9A\u0DBB\u0DAB\u0DBA",
+        meaning_ta: "\u0BAA\u0BBF\u0BB4\u0BC8 \u0BA4\u0BBF\u0BB0\u0BC1\u0BA4\u0BCD\u0BA4\u0BAE\u0BCD",
+        explanation: "Locating, analyzing, and fixing errors or unexpected behaviors in software code."
+      },
+      {
+        term_en: "Testing",
+        meaning_si: "\u0DB8\u0DD8\u0DAF\u0DD4\u0D9A\u0DCF\u0D82\u0D9C \u0DB4\u0DBB\u0DD3\u0D9A\u0DCA\u0DC2\u0DCF\u0DC0",
+        meaning_ta: "\u0BAE\u0BC6\u0BA9\u0BCD\u0BAA\u0BCA\u0BB0\u0BC1\u0BB3\u0BCD \u0B9A\u0BCB\u0BA4\u0BA9\u0BC8",
+        explanation: "Executing software under controlled conditions to detect defects and verify requirements."
+      }
+    ];
+    NON_TECHNICAL_STOPWORDS = /* @__PURE__ */ new Set([
+      "chapter",
+      "lecture",
+      "slide",
+      "slides",
+      "unit",
+      "module",
+      "section",
+      "page",
+      "week",
+      "part",
+      "topic",
+      "introduction",
+      "introduction to",
+      "overview",
+      "summary",
+      "conclusion",
+      "university",
+      "faculty",
+      "department",
+      "dept",
+      "course",
+      "course code",
+      "course title",
+      "credit value",
+      "subject",
+      "semester",
+      "lecturer",
+      "probationary",
+      "professor",
+      "instructor",
+      "student",
+      "students",
+      "assignment",
+      "exam",
+      "intended learning",
+      "learning outcomes",
+      "vavuniya",
+      "colombo",
+      "moratuwa",
+      "peradeniya",
+      "the",
+      "this",
+      "that"
+    ]);
+    PLACEHOLDER_PATTERNS = ["\u0DC0\u0DD2\u0DC2\u0DBA \u0DB4\u0DAF\u0DBA", "\u0BA4\u0BCA\u0BB4\u0BBF\u0BB2\u0BCD\u0BA8\u0BC1\u0B9F\u0BCD\u0BAA\u0B9A\u0BCD \u0B9A\u0BCA\u0BB2\u0BCD", "placeholder", "n/a", "unknown"];
+  }
+});
 
 // server/lectureLogic.ts
 import crypto2 from "node:crypto";
-var CHUNK_MAX_CHARS = 6e3;
 function isUniversityEmail(email) {
   const normalized = String(email || "").trim().toLowerCase();
   const atIndex = normalized.indexOf("@");
@@ -851,8 +862,6 @@ function estimateProcessingCost(text2, summaryLength, includeGlossary, provider 
     model
   };
 }
-var BULLET_PREFIX_RE = /^[\u00b7\u2022\u2023\u25e6\u2043\u2219\u25aa\u25ab\u25cf\u25cb\u25a0\u25a1\uf0b7\uf0a7\uf0d8\uf0fc\u27a2\u27a4\u2794❖➢➔•●▪◦]+\s*/;
-var PAGE_NUMBER_LINE_RE = /^(?:(?:page|slide)\s*)?\d{1,4}(?:\s*(?:\/|of)\s*\d{1,4})?$/i;
 function cleanSinglePageText(rawText) {
   if (!rawText) return "";
   let text2 = rawText.normalize("NFC").replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\0/g, "");
@@ -1239,15 +1248,18 @@ ${summarySlice.map((pt) => `- ${pt}`).join("\n")}`;
     provider: "demo"
   };
 }
+var CHUNK_MAX_CHARS, BULLET_PREFIX_RE, PAGE_NUMBER_LINE_RE;
+var init_lectureLogic = __esm({
+  "server/lectureLogic.ts"() {
+    init_glossaryKb();
+    CHUNK_MAX_CHARS = 6e3;
+    BULLET_PREFIX_RE = /^[\u00b7\u2022\u2023\u25e6\u2043\u2219\u25aa\u25ab\u25cf\u25cb\u25a0\u25a1\uf0b7\uf0a7\uf0d8\uf0fc\u27a2\u27a4\u2794❖➢➔•●▪◦]+\s*/;
+    PAGE_NUMBER_LINE_RE = /^(?:(?:page|slide)\s*)?\d{1,4}(?:\s*(?:\/|of)\s*\d{1,4})?$/i;
+  }
+});
 
 // server/aiService.ts
-var ServiceError = class extends Error {
-  constructor(statusCode, title, message) {
-    super(message);
-    this.statusCode = statusCode;
-    this.title = title;
-  }
-};
+import { GoogleGenAI } from "@google/genai";
 function getActiveGeminiKey() {
   const key = (process.env.GEMINI_API_KEY || "").trim();
   if (!key || key === "MY_GEMINI_API_KEY") return "";
@@ -1261,8 +1273,6 @@ function getActiveProviderInfo() {
   }
   return { provider: "gemini", model: "gemini-helium" };
 }
-var cachedAi = null;
-var cachedAudioAi = null;
 function getAiClient() {
   if (!cachedAi) {
     cachedAi = new GoogleGenAI({
@@ -1568,50 +1578,25 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
     };
   }
 }
+var ServiceError, cachedAi, cachedAudioAi;
+var init_aiService = __esm({
+  "server/aiService.ts"() {
+    init_glossaryKb();
+    init_lectureLogic();
+    ServiceError = class extends Error {
+      constructor(statusCode, title, message) {
+        super(message);
+        this.statusCode = statusCode;
+        this.title = title;
+      }
+    };
+    cachedAi = null;
+    cachedAudioAi = null;
+  }
+});
 
 // server/documentExtractor.ts
 import path from "node:path";
-import JSZip from "jszip";
-import { extractText, getDocumentProxy } from "unpdf";
-var ALLOWED_DOC_EXTENSIONS = /* @__PURE__ */ new Set([".pdf", ".txt", ".docx", ".doc"]);
-var ALLOWED_AUDIO_EXTENSIONS = /* @__PURE__ */ new Set([
-  ".mp3",
-  ".wav",
-  ".m4a",
-  ".ogg",
-  ".oga",
-  ".opus",
-  ".aac",
-  ".flac",
-  ".webm",
-  ".weba",
-  ".aiff",
-  ".aif",
-  ".mp4",
-  ".mpeg",
-  ".mpga",
-  ".amr",
-  ".3gp"
-]);
-var AUDIO_MIME_MAP = {
-  mp3: "audio/mpeg",
-  mpeg: "audio/mpeg",
-  mpga: "audio/mpeg",
-  wav: "audio/wav",
-  m4a: "audio/mp4",
-  mp4: "audio/mp4",
-  ogg: "audio/ogg",
-  oga: "audio/ogg",
-  opus: "audio/ogg",
-  aac: "audio/aac",
-  flac: "audio/flac",
-  webm: "audio/webm",
-  weba: "audio/webm",
-  aiff: "audio/aiff",
-  aif: "audio/aiff",
-  amr: "audio/amr",
-  "3gp": "audio/3gpp"
-};
 function suggestTitle(filename) {
   const stem = path.basename(filename, path.extname(filename));
   const cleaned = stem.replace(/[_-]+/g, " ").trim();
@@ -1621,6 +1606,7 @@ function decodeXmlEntities(xml) {
   return xml.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
 }
 async function extractDocxText(rawBytes) {
+  const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(rawBytes);
   const docEntry = zip.file("word/document.xml");
   if (!docEntry) {
@@ -1786,6 +1772,7 @@ async function extractLectureFile(file) {
   let pageCount = 0;
   let perPageTexts = [];
   try {
+    const { extractText, getDocumentProxy } = await import("unpdf");
     const pdf = await getDocumentProxy(new Uint8Array(rawBytes));
     const result = await extractText(pdf, { mergePages: false });
     pageCount = result.totalPages || 0;
@@ -1857,6 +1844,52 @@ async function validateOptionalAudio(file) {
     message
   };
 }
+var ALLOWED_DOC_EXTENSIONS, ALLOWED_AUDIO_EXTENSIONS, AUDIO_MIME_MAP;
+var init_documentExtractor = __esm({
+  "server/documentExtractor.ts"() {
+    init_lectureLogic();
+    init_aiService();
+    ALLOWED_DOC_EXTENSIONS = /* @__PURE__ */ new Set([".pdf", ".txt", ".docx", ".doc"]);
+    ALLOWED_AUDIO_EXTENSIONS = /* @__PURE__ */ new Set([
+      ".mp3",
+      ".wav",
+      ".m4a",
+      ".ogg",
+      ".oga",
+      ".opus",
+      ".aac",
+      ".flac",
+      ".webm",
+      ".weba",
+      ".aiff",
+      ".aif",
+      ".mp4",
+      ".mpeg",
+      ".mpga",
+      ".amr",
+      ".3gp"
+    ]);
+    AUDIO_MIME_MAP = {
+      mp3: "audio/mpeg",
+      mpeg: "audio/mpeg",
+      mpga: "audio/mpeg",
+      wav: "audio/wav",
+      m4a: "audio/mp4",
+      mp4: "audio/mp4",
+      ogg: "audio/ogg",
+      oga: "audio/ogg",
+      opus: "audio/ogg",
+      aac: "audio/aac",
+      flac: "audio/flac",
+      webm: "audio/webm",
+      weba: "audio/webm",
+      aiff: "audio/aiff",
+      aif: "audio/aiff",
+      amr: "audio/amr",
+      "3gp": "audio/3gpp"
+    };
+  }
+});
 
 // src/db/users.ts
 import { eq as eq2 } from "drizzle-orm";
@@ -1918,8 +1951,18 @@ async function findUserByRegNo(registrationNo) {
     throw new Error("Database query failed. Please try again later.", { cause: error });
   }
 }
+var init_users = __esm({
+  "src/db/users.ts"() {
+    init_db();
+    init_schema();
+  }
+});
 
 // src/lib/firebase-admin.ts
+var firebase_admin_exports = {};
+__export(firebase_admin_exports, {
+  adminAuth: () => adminAuth
+});
 import fs from "node:fs";
 import path2 from "node:path";
 import { initializeApp, getApps, getApp } from "firebase-admin/app";
@@ -1941,81 +1984,96 @@ function resolveProjectId() {
   }
   return void 0;
 }
-var projectId = resolveProjectId();
-var adminApp = getApps().length ? getApp() : initializeApp(projectId ? { projectId } : {});
-var adminAuth = getAuth(adminApp);
+var projectId, adminApp, adminAuth;
+var init_firebase_admin = __esm({
+  "src/lib/firebase-admin.ts"() {
+    projectId = resolveProjectId();
+    adminApp = getApps().length ? getApp() : initializeApp(projectId ? { projectId } : {});
+    adminAuth = getAuth(adminApp);
+  }
+});
 
 // src/middleware/auth.ts
-var requireAuth = async (req, res, next) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    res.status(401).json({ detail: "Authentication required. Please log in." });
-    return;
+var requireAuth;
+var init_auth2 = __esm({
+  "src/middleware/auth.ts"() {
+    init_users();
+    init_auth();
+    requireAuth = async (req, res, next) => {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        res.status(401).json({ detail: "Authentication required. Please log in." });
+        return;
+      }
+      const token = authHeader.slice("Bearer ".length).trim();
+      if (!token) {
+        res.status(401).json({ detail: "Authentication required. Please log in." });
+        return;
+      }
+      const payload = decodeAccessToken(token);
+      if (payload && payload.sub) {
+        const userId = Number.parseInt(String(payload.sub), 10);
+        if (!Number.isFinite(userId)) {
+          res.status(401).json({ detail: "Invalid session token." });
+          return;
+        }
+        try {
+          const user = await findUserById(userId);
+          if (!user) {
+            res.status(401).json({ detail: "User account not found." });
+            return;
+          }
+          req.currentUser = user;
+          next();
+          return;
+        } catch (error) {
+          console.error("Error loading authenticated user:", error);
+          res.status(500).json({ error: "Database query failed. Please try again later." });
+          return;
+        }
+      }
+      let decoded = null;
+      try {
+        const { adminAuth: adminAuth2 } = await Promise.resolve().then(() => (init_firebase_admin(), firebase_admin_exports));
+        decoded = await adminAuth2.verifyIdToken(token);
+      } catch {
+        decoded = null;
+      }
+      if (!decoded) {
+        res.status(401).json({ detail: "Session expired or invalid token. Please log in again." });
+        return;
+      }
+      if (!decoded.email) {
+        res.status(401).json({ detail: "Google account must provide an email address." });
+        return;
+      }
+      try {
+        req.user = decoded;
+        req.currentUser = await getOrCreateFirebaseUser({
+          uid: decoded.uid,
+          email: decoded.email,
+          fullName: decoded.name ?? null,
+          emailVerified: Boolean(decoded.email_verified)
+        });
+        next();
+      } catch (error) {
+        console.error("Error syncing authenticated user:", error);
+        res.status(500).json({ error: "Database query failed. Please try again later." });
+      }
+    };
   }
-  const token = authHeader.slice("Bearer ".length).trim();
-  if (!token) {
-    res.status(401).json({ detail: "Authentication required. Please log in." });
-    return;
-  }
-  let decoded = null;
-  try {
-    decoded = await adminAuth.verifyIdToken(token);
-  } catch {
-    decoded = null;
-  }
-  if (decoded) {
-    if (!decoded.email) {
-      res.status(401).json({ detail: "Google account must provide an email address." });
-      return;
-    }
-    try {
-      req.user = decoded;
-      req.currentUser = await getOrCreateFirebaseUser({
-        uid: decoded.uid,
-        email: decoded.email,
-        fullName: decoded.name ?? null,
-        emailVerified: Boolean(decoded.email_verified)
-      });
-      next();
-      return;
-    } catch (error) {
-      console.error("Error syncing authenticated user:", error);
-      res.status(500).json({ error: "Database query failed. Please try again later." });
-      return;
-    }
-  }
-  const payload = decodeAccessToken(token);
-  if (!payload || !payload.sub) {
-    res.status(401).json({ detail: "Session expired or invalid token. Please log in again." });
-    return;
-  }
-  const userId = Number.parseInt(String(payload.sub), 10);
-  if (!Number.isFinite(userId)) {
-    res.status(401).json({ detail: "Invalid session token." });
-    return;
-  }
-  try {
-    const user = await findUserById(userId);
-    if (!user) {
-      res.status(401).json({ detail: "User account not found." });
-      return;
-    }
-    req.currentUser = user;
-    next();
-  } catch (error) {
-    console.error("Error loading authenticated user:", error);
-    res.status(500).json({ error: "Database query failed. Please try again later." });
-  }
-};
+});
 
 // server.ts
-var PORT = Number.parseInt(process.env.PORT || "3000", 10) || 3e3;
-var VALID_SUMMARY_LANGUAGES = /* @__PURE__ */ new Set(["Tamil", "Sinhala", "Simple English"]);
-var VALID_SITUATIONS = /* @__PURE__ */ new Set(["Assignment", "Notes", "Doubt", "Thanks", "Lecturer", "Everyday"]);
-var upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 }
+var server_exports = {};
+__export(server_exports, {
+  createApp: () => createApp
 });
+import "dotenv/config";
+import crypto3 from "node:crypto";
+import express from "express";
+import multer from "multer";
+import { and as and2, asc, desc, eq as eq3, inArray as inArray2, or } from "drizzle-orm";
 function toIso(value) {
   return value instanceof Date ? value.toISOString() : String(value);
 }
@@ -2121,14 +2179,14 @@ async function findOwnedSummaryAndLecture(summaryId, userId) {
   return rows[0] ?? null;
 }
 function createApp() {
-  const app2 = express();
-  app2.use(express.json({ limit: "5mb" }));
-  app2.use((_req, res, next) => {
+  const app = express();
+  app.use(express.json({ limit: "5mb" }));
+  app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     next();
   });
-  app2.get("/api/v1/health", (_req, res) => {
+  app.get("/api/v1/health", (_req, res) => {
     const { provider, model } = getActiveProviderInfo();
     res.json({
       status: "ok",
@@ -2137,7 +2195,7 @@ function createApp() {
       ai_model: model
     });
   });
-  app2.post("/api/v1/auth/register", rateLimit("auth_register", 10, 300), async (req, res, next) => {
+  app.post("/api/v1/auth/register", rateLimit("auth_register", 10, 300), async (req, res, next) => {
     try {
       const body = req.body || {};
       const email = String(body.email || "").trim().toLowerCase();
@@ -2209,7 +2267,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.post("/api/v1/auth/login", rateLimit("auth_login", 15, 300), async (req, res, next) => {
+  app.post("/api/v1/auth/login", rateLimit("auth_login", 15, 300), async (req, res, next) => {
     try {
       const body = req.body || {};
       const email = String(body.email || "").trim().toLowerCase();
@@ -2239,7 +2297,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.post("/api/v1/auth/reset-password", rateLimit("auth_reset", 5, 900), async (req, res, next) => {
+  app.post("/api/v1/auth/reset-password", rateLimit("auth_reset", 5, 900), async (req, res, next) => {
     try {
       const body = req.body || {};
       const email = String(body.email || "").trim().toLowerCase();
@@ -2275,17 +2333,17 @@ function createApp() {
       next(error);
     }
   });
-  app2.post("/api/v1/auth/logout", (_req, res) => {
+  app.post("/api/v1/auth/logout", (_req, res) => {
     res.json({ message: "Logged out successfully." });
   });
-  app2.get("/api/v1/auth/me", requireAuth, async (req, res, next) => {
+  app.get("/api/v1/auth/me", requireAuth, async (req, res, next) => {
     try {
       res.json(await buildUserOut(req.currentUser));
     } catch (error) {
       next(error);
     }
   });
-  app2.post(
+  app.post(
     "/api/v1/lectures/extract",
     requireAuth,
     rateLimit("lecture_extract", 10, 60),
@@ -2305,7 +2363,7 @@ function createApp() {
       }
     }
   );
-  app2.post(
+  app.post(
     "/api/v1/lectures/audio-optional",
     requireAuth,
     rateLimit("lecture_audio", 15, 300),
@@ -2333,7 +2391,7 @@ function createApp() {
       }
     }
   );
-  app2.post("/api/v1/summaries/estimate", requireAuth, (req, res) => {
+  app.post("/api/v1/summaries/estimate", requireAuth, (req, res) => {
     const body = req.body || {};
     const text2 = String(body.text || "");
     if (text2.trim().length < 10) {
@@ -2348,7 +2406,7 @@ function createApp() {
     const { provider, model } = getActiveProviderInfo();
     res.json(estimateProcessingCost(text2, summaryLength, includeGlossary, provider, model));
   });
-  app2.post(
+  app.post(
     "/api/v1/summaries/generate",
     requireAuth,
     rateLimit("ai_summarize", 6, 60),
@@ -2478,7 +2536,7 @@ function createApp() {
       }
     }
   );
-  app2.get("/api/v1/summaries/:summaryId", requireAuth, async (req, res, next) => {
+  app.get("/api/v1/summaries/:summaryId", requireAuth, async (req, res, next) => {
     try {
       const summaryId = Number.parseInt(String(req.params.summaryId), 10);
       const found = await findOwnedSummaryAndLecture(summaryId, req.currentUser.id);
@@ -2495,7 +2553,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.post(
+  app.post(
     "/api/v1/summaries/:summaryId/translate",
     requireAuth,
     rateLimit("ai_translate", 10, 60),
@@ -2583,7 +2641,7 @@ function createApp() {
       }
     }
   );
-  app2.post(
+  app.post(
     "/api/v1/summaries/:summaryId/quick-revision",
     requireAuth,
     rateLimit("ai_quick_revision", 10, 60),
@@ -2671,7 +2729,7 @@ function createApp() {
       }
     }
   );
-  app2.patch("/api/v1/summaries/:summaryId/save", requireAuth, async (req, res, next) => {
+  app.patch("/api/v1/summaries/:summaryId/save", requireAuth, async (req, res, next) => {
     try {
       const summaryId = Number.parseInt(String(req.params.summaryId), 10);
       const found = await findOwnedSummaryAndLecture(summaryId, req.currentUser.id);
@@ -2688,7 +2746,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.get("/api/v1/glossary/search", requireAuth, async (req, res, next) => {
+  app.get("/api/v1/glossary/search", requireAuth, async (req, res, next) => {
     try {
       const q = String(req.query.q || "").trim().toLowerCase();
       const rows = await db.select({ term: glossaryTerms, lecture: lectures }).from(glossaryTerms).innerJoin(lectures, eq3(glossaryTerms.lectureId, lectures.id)).where(eq3(lectures.userId, req.currentUser.id)).orderBy(desc(glossaryTerms.id));
@@ -2710,7 +2768,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.post(
+  app.post(
     "/api/v1/helper/translate",
     requireAuth,
     rateLimit("ai_helper", 12, 60),
@@ -2767,7 +2825,7 @@ function createApp() {
       }
     }
   );
-  app2.get("/api/v1/helper/phrases", requireAuth, async (req, res, next) => {
+  app.get("/api/v1/helper/phrases", requireAuth, async (req, res, next) => {
     try {
       const situation = String(req.query.situation || "Assignment");
       const userId = req.currentUser.id;
@@ -2792,7 +2850,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.post(
+  app.post(
     "/api/v1/helper/phrases/generate",
     requireAuth,
     rateLimit("ai_helper", 12, 60),
@@ -2853,7 +2911,7 @@ function createApp() {
       }
     }
   );
-  app2.get("/api/v1/helper/history", requireAuth, async (req, res, next) => {
+  app.get("/api/v1/helper/history", requireAuth, async (req, res, next) => {
     try {
       const rows = await db.select().from(commTranslations).where(eq3(commTranslations.userId, req.currentUser.id)).orderBy(desc(commTranslations.id)).limit(20);
       res.json({
@@ -2871,7 +2929,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.get("/api/v1/library", requireAuth, async (req, res, next) => {
+  app.get("/api/v1/library", requireAuth, async (req, res, next) => {
     try {
       const q = String(req.query.q || "").trim().toLowerCase();
       const language = String(req.query.language || "").trim();
@@ -2945,7 +3003,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.get("/api/v1/library/:lectureId", requireAuth, async (req, res, next) => {
+  app.get("/api/v1/library/:lectureId", requireAuth, async (req, res, next) => {
     try {
       const lectureId = Number.parseInt(String(req.params.lectureId), 10);
       if (!Number.isInteger(lectureId) || lectureId <= 0) {
@@ -2969,7 +3027,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.delete("/api/v1/library/:lectureId", requireAuth, async (req, res, next) => {
+  app.delete("/api/v1/library/:lectureId", requireAuth, async (req, res, next) => {
     try {
       const lectureId = Number.parseInt(String(req.params.lectureId), 10);
       if (!Number.isInteger(lectureId) || lectureId <= 0) {
@@ -2992,7 +3050,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.post("/api/v1/evaluation/submit", requireAuth, async (req, res, next) => {
+  app.post("/api/v1/evaluation/submit", requireAuth, async (req, res, next) => {
     try {
       const user = req.currentUser;
       const body = req.body || {};
@@ -3069,7 +3127,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.get("/api/v1/evaluation/summary", requireAuth, async (_req, res, next) => {
+  app.get("/api/v1/evaluation/summary", requireAuth, async (_req, res, next) => {
     try {
       const rows = await db.select().from(evaluationResponses);
       if (rows.length === 0) {
@@ -3135,7 +3193,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.get("/api/v1/evaluation/export", requireAuth, async (_req, res, next) => {
+  app.get("/api/v1/evaluation/export", requireAuth, async (_req, res, next) => {
     try {
       const rows = await db.select().from(evaluationResponses).orderBy(asc(evaluationResponses.id));
       res.json({
@@ -3163,7 +3221,7 @@ function createApp() {
       next(error);
     }
   });
-  app2.use("/api", (err, _req, res, _next) => {
+  app.use("/api", (err, _req, res, _next) => {
     if (err instanceof ServiceError) {
       res.status(err.statusCode).json({ error: err.title, detail: err.message });
       return;
@@ -3180,36 +3238,58 @@ function createApp() {
     const safeMessage = err instanceof Error && err.message.startsWith("Database ") ? err.message : "An unexpected error occurred. Please try again.";
     res.status(500).json({ error: "Internal server error", detail: safeMessage });
   });
-  return app2;
+  return app;
 }
-async function startServer() {
-  const app2 = createApp();
-  const isProd = process.env.NODE_ENV === "production";
-  if (!isProd) {
-    const { createServer: createViteServer } = await import("vite");
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: "spa"
+var PORT, VALID_SUMMARY_LANGUAGES, VALID_SITUATIONS, upload;
+var init_server = __esm({
+  "server.ts"() {
+    init_auth();
+    init_aiService();
+    init_documentExtractor();
+    init_lectureLogic();
+    init_db();
+    init_schema();
+    init_users();
+    init_auth2();
+    PORT = Number.parseInt(process.env.PORT || "3000", 10) || 3e3;
+    VALID_SUMMARY_LANGUAGES = /* @__PURE__ */ new Set(["Tamil", "Sinhala", "Simple English"]);
+    VALID_SITUATIONS = /* @__PURE__ */ new Set(["Assignment", "Notes", "Doubt", "Thanks", "Lecturer", "Everyday"]);
+    upload = multer({
+      storage: multer.memoryStorage(),
+      limits: { fileSize: 50 * 1024 * 1024 }
     });
-    app2.use(vite.middlewares);
-  } else {
-    const distDir = path3.resolve(process.cwd(), "dist");
-    app2.use(express.static(distDir));
-    app2.get("*", (_req, res) => {
-      res.sendFile(path3.join(distDir, "index.html"));
-    });
+    if (false) {
+      void startServer();
+    }
   }
-  app2.listen(PORT, "0.0.0.0", () => {
-    console.log(`LectureMind server listening on http://0.0.0.0:${PORT}`);
-  });
-}
-if (!process.env.VERCEL && !process.env.VITEST && !process.env.NODE_TEST_CONTEXT) {
-  void startServer();
-}
+});
 
 // server/vercelEntry.ts
-var app = createApp();
-var vercelEntry_default = app;
+var cachedApp = null;
+async function getApp2() {
+  if (!cachedApp) {
+    const { createApp: createApp2 } = await Promise.resolve().then(() => (init_server(), server_exports));
+    cachedApp = createApp2();
+  }
+  return cachedApp;
+}
+async function handler(req, res) {
+  try {
+    const app = await getApp2();
+    return app(req, res);
+  } catch (error) {
+    console.error("Vercel serverless initialization error:", error);
+    const errName = error instanceof Error ? error.name : "InitError";
+    const rawMsg = error instanceof Error ? error.message : "Server initialization failed.";
+    const safeMsg = rawMsg.replace(/postgres(?:ql)?:\/\/\S+/gi, "[DATABASE_URL]").replace(/AIza[0-9A-Za-z_-]{20,}/g, "[API_KEY]").slice(0, 220);
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: "Server initialization failed",
+        detail: `${errName}: ${safeMsg}`
+      });
+    }
+  }
+}
 export {
-  vercelEntry_default as default
+  handler as default
 };

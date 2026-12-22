@@ -1,6 +1,4 @@
 import path from 'node:path';
-import JSZip from 'jszip';
-import { extractText, getDocumentProxy } from 'unpdf';
 import {
   analyzeTextDensity,
   assemblePageSections,
@@ -66,6 +64,7 @@ function decodeXmlEntities(xml: string): string {
 }
 
 async function extractDocxText(rawBytes: Buffer): Promise<string> {
+  const { default: JSZip } = await import('jszip');
   const zip = await JSZip.loadAsync(rawBytes);
   const docEntry = zip.file('word/document.xml');
   if (!docEntry) {
@@ -249,6 +248,7 @@ export async function extractLectureFile(file: {
   let pageCount = 0;
   let perPageTexts: string[] = [];
   try {
+    const { extractText, getDocumentProxy } = await import('unpdf');
     const pdf = await getDocumentProxy(new Uint8Array(rawBytes));
     const result = await extractText(pdf, { mergePages: false });
     pageCount = result.totalPages || 0;
