@@ -10,9 +10,9 @@
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build": "vite build && npm run build:api",
-    "build:api": "esbuild server/vercelEntry.ts --bundle --platform=node --format=esm --packages=external --define:process.env.VERCEL='\"1\"' --define:process.env.NODE_ENV='\"production\"' --outfile=api/index.js",
+    "build:api": "esbuild server/vercelEntry.ts --bundle --platform=node --format=esm --packages=external --define:process.env.VERCEL='\"1\"' --define:process.env.NODE_ENV='\"production\"' --outfile=server/vercelApp.mjs",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js api/index.js",
+    "clean": "rm -rf dist server.js server/vercelApp.mjs",
     "lint": "tsc --noEmit",
     "db:push": "drizzle-kit push --config=src/db/drizzle.config.ts"
   },
