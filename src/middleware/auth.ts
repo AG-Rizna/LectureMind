@@ -1,10 +1,10 @@
 import type { NextFunction, Request, Response } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
+import { verifyFirebaseIdToken, type VerifiedFirebaseToken } from '../lib/firebase-admin.ts';
 import { findUserById, getOrCreateFirebaseUser, type DbUser } from '../db/users.ts';
 import { decodeAccessToken } from '../../server/auth.ts';
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
+  user?: VerifiedFirebaseToken;
   currentUser?: DbUser;
 }
 
@@ -26,7 +26,6 @@ export const requireAuth = async (
   }
 
   // Fast path: check LectureMind university email/password HS256 session JWT first
-  // (avoids loading firebase-admin on serverless cold starts for password logins)
   const payload = decodeAccessToken(token);
   if (payload && payload.sub) {
     const userId = Number.parseInt(String(payload.sub), 10);
@@ -50,11 +49,10 @@ export const requireAuth = async (
     }
   }
 
-  // Otherwise lazily load firebase-admin and verify Firebase ID token (Google Sign-In)
-  let decoded: DecodedIdToken | null = null;
+  // Otherwise verify Firebase ID token (Google Sign-In) via Google JWKS + native crypto
+  let decoded: VerifiedFirebaseToken | null = null;
   try {
-    const { adminAuth } = await import('../lib/firebase-admin.ts');
-    decoded = await adminAuth.verifyIdToken(token);
+    decoded = await verifyFirebaseIdToken(token);
   } catch {
     decoded = null;
   }
