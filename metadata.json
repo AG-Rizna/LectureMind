@@ -1,0 +1,6 @@
+{
+  "name": "LectureMind",
+  "description": "Multilingual lecture summarization, bilingual technical glossary, quick revision kits, and Sinhala-Tamil communication helper for university students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  analyzeTextDensity,
+  assemblePageSections,
+  calculateSusScore,
+  chunkText,
+  cleanSinglePageText,
+  demoGenerateJson,
+  detectSourceLanguage,
+  isUniversityEmail,
+  sanitizeQuickRevisionData,
+  stripRepeatedHeadersFooters,
+} from './lectureLogic.ts';
+import {
+  extractGroundedGlossaryTerms,
+  filterGlossaryItems,
+  isValidTechnicalTerm,
+} from './glossaryKb.ts';
+
+test('isUniversityEmail validates university domains and rejects personal email', () => {
+  assert.equal(isUniversityEmail('student@stu.vau.ac.lk'), true);
+  assert.equal(isUniversityEmail('lecturer@eng.pdn.ac.lk'), true);
+  assert.equal(isUniversityEmail('USER@STU.VAU.AC.LK'), true);
+  assert.equal(isUniversityEmail('someone@gmail.com'), false);
+  assert.equal(isUniversityEmail('invalid-email'), false);
+});
+
+test('detectSourceLanguage identifies English, Sinhala, and Tamil accurately', () => {
+  assert.equal(
+    detectSourceLanguage(
+      'Database Normalization removes data redundancy and enforces referential integrity via Primary Key and Foreign Key constraints.',
+    ),
+    'English',
+  );
+  assert.equal(
+    detectSourceLanguage(
+      'දත්ත සමුදාය සාමාන්‍යකරණය (Database Normalization) මගින් දත්ත අතිරික්තතාව අඩු කරයි.',
+    ),
+    'Sinhala',
+  );
+  assert.equal(
+    detectSourceLanguage(
+      'தரவுத்தள இயல்பாக்கம் (Database Normalization) என்பது தரவு மிகைமையை குறைக்கும் செயல்முறையாகும்.',
+    ),
+    'Tamil',
+  );
+});
+
+test('chunkText keeps short text whole and splits large documents cleanly', () => {
+  const shortText = 'One short paragraph about SDLC and Agile.';
+  assert.deepEqual(chunkText(shortText, 500), [shortText]);
+
+  const para = 'A'.repeat(240);
+  const combined = `${para}\n\n${para}\n\n${para}`;
+  const chunks = chunkText(combined, 500);
+  assert.equal(chunks.length, 2);
+  assert.ok(chunks[0].length <= 500);
+  assert.ok(chunks[1].length <= 500);
+});
+
+test('cleanSinglePageText, stripRepeatedHeadersFooters, and assemblePageSections normalize PDF text', () => {
+  const rawPage = cleanSinglePageText('algo-\nrithm\n• First bullet\nPage 1 of 4\nCourse Footer');
+  assert.ok(rawPage.includes('algorithm'));
+  assert.ok(rawPage.includes('- First bullet'));
+  assert.ok(!rawPage.includes('Page 1 of 4'));
+
+  const pages = [1, 2, 3, 4].map((num) => ({
+    pageNum: num,
+    usedOcr: false,
+    text: `CS204 University Footer\nSlide content for topic ${num} covers Relational Database concepts.`,
+  }));
+  const stripped = stripRepeatedHeadersFooters(pages);
+  assert.ok(!stripped[0].text.includes('CS204 University Footer'));
+
+  const { assembled, pagesWithText } = assemblePageSections(pages);
+  assert.equal(pagesWithText, 4);
+  assert.ok(assembled.includes('--- Slide/Page 1 ---'));
+  assert.ok(!assembled.includes('CS204 University Footer'));
+});
+
+test('analyzeTextDensity flags sparse metadata-only text and passes real lecture content', () => {
+  const low = analyzeTextDensity('Chapter 1\nIT2014\nDr. Perera | University', 1, 1);
+  assert.equal(low.isLowText, true);
+  assert.ok(low.warning);
+
+  const realNotes = [
+    'Database Normalization is the systematic process of organizing relational tables to eliminate Data Redundancy and improve Data Integrity.',
+    'First Normal Form requires atomic column values without repeating groups in any relational schema.',
+    'Second Normal Form removes partial dependencies on a composite Primary Key across all non-key attributes.',
+    'Third Normal Form eliminates transitive dependencies using Foreign Key relationships across normalized relations.',
+  ].join('\n');
+  const ok = analyzeTextDensity(realNotes, 1, 1);
+  assert.equal(ok.isLowText, false);
+  assert.equal(ok.warning, null);
+});
+
+test('calculateSusScore computes standard SUS formula (all-5 -> 100, all-1 -> 0, all-3 -> 50)', () => {
+  assert.equal(calculateSusScore([5, 1, 5, 1, 5, 1, 5, 1, 5, 1]), 100);
+  assert.equal(calculateSusScore([1, 5, 1, 5, 1, 5, 1, 5, 1, 5]), 0);
+  assert.equal(calculateSusScore([3, 3, 3, 3, 3, 3, 3, 3, 3, 3]), 50);
+});
+
+test('glossary extraction and filtering reject stopwords and ground terms in source text', () => {
+  assert.equal(isValidTechnicalTerm('Chapter 1', 'x', 'y'), false);
+  assert.equal(isValidTechnicalTerm('Primary Key', 'ප්‍රාථමික යතුර', 'முதன்மை விசை'), true);
+
+  const src =
+    'Database Normalization uses Primary Key and Foreign Key constraints in a Relational Database to reduce Data Redundancy.';
+  const extracted = extractGroundedGlossaryTerms(src, 8);
+  const terms = extracted.map((t) => t.term_en);
+  assert.ok(terms.includes('Database Normalization'));
+  assert.ok(terms.includes('Primary Key'));
+  assert.ok(terms.includes('Foreign Key'));
+  assert.ok(!terms.includes('Deadlock'));
+
+  const filtered = filterGlossaryItems(
+    [
+      { term_en: 'Primary Key', meaning_si: 'si', meaning_ta: 'ta', explanation: 'exp' },
+      { term_en: 'Deadlock', meaning_si: 'si', meaning_ta: 'ta', explanation: 'exp' },
+      { term_en: 'Lecture', meaning_si: 'si', meaning_ta: 'ta', explanation: 'exp' },
+    ],
+    src,
+    true,
+  );
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].term_en, 'Primary Key');
+});
+
+test('sanitizeQuickRevisionData filters malformed items and caps indices', () => {
+  const sanitized = sanitizeQuickRevisionData({
+    mcqs: [
+      { question: 'What is 1NF?', options: ['Atomic values', 'Duplicate rows'], correct_index: 99 },
+      { question: 'Invalid MCQ with 1 option', options: ['Only one'], correct_index: 0 },
+    ],
+    flashcards: [
+      { front: 'Primary Key', back: 'Unique row identifier' },
+      { front: '', back: 'Missing front' },
+    ],
+    short_questions: [{ question: 'Define 3NF', answer: 'No transitive dependency.' }],
+  });
+
+  assert.equal(sanitized.mcqs.length, 1);
+  assert.equal(sanitized.mcqs[0].correct_index, 0);
+  assert.equal(sanitized.flashcards.length, 1);
+  assert.equal(sanitized.short_questions.length, 1);
+});
+
+test('demoGenerateJson generates structured outputs for SUMMARIZE, HELPER_TRANSLATE, and QUICK_REVISION', () => {
+  const sumRes = demoGenerateJson(
+    'TASK_TYPE: SUMMARIZE\nTARGET_LANGUAGE: Tamil\nSUMMARY_LENGTH: detailed\nLECTURE_CONTENT: Database Normalization organizes tables. Primary Key uniquely identifies each record. Foreign Key links tables together.',
+  );
+  assert.equal(typeof sumRes.data.summary_text, 'string');
+  assert.ok(Array.isArray(sumRes.data.key_points) && (sumRes.data.key_points as string[]).length > 0);
+  assert.ok(Array.isArray(sumRes.data.glossary) && (sumRes.data.glossary as unknown[]).length >= 2);
+
+  const helperRes = demoGenerateJson(
+    'TASK_TYPE: HELPER_TRANSLATE\nSINHALA_MESSAGE: හෙට assignment එක submit කරන්නේ කීයටද?',
+  );
+  assert.ok(String(helperRes.data.tamil_meaning).length > 5);
+  assert.ok(String(helperRes.data.suggested_sinhala_reply).length > 5);
+  assert.ok(String(helperRes.data.reply_tamil_pronunciation).length > 5);
+
+  const qrRes = demoGenerateJson(
+    'TASK_TYPE: QUICK_REVISION\nTARGET_LANGUAGE: Simple English\nLECTURE_CONTENT: Normalization prevents anomalies. Primary Key ensures uniqueness.',
+  );
+  assert.ok(Array.isArray(qrRes.data.mcqs) && (qrRes.data.mcqs as unknown[]).length > 0);
+  assert.ok(Array.isArray(qrRes.data.flashcards) && (qrRes.data.flashcards as unknown[]).length > 0);
+});

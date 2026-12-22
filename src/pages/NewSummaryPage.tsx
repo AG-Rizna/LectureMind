@@ -1,0 +1,600 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  AlertTriangle,
+  Check,
+  FileText,
+  Loader2,
+  Music,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react';
+import api, { getErrorMessage } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import DisclaimerBanner from '../components/DisclaimerBanner';
+import Toast, { type ToastMessage } from '../components/Toast';
+
+interface EstimateResult {
+  estimated_chunks: number;
+  estimated_input_tokens: number;
+  estimated_output_tokens: number;
+  estimated_cost_usd: number;
+}
+
+interface SelectedFileMeta {
+  name: string;
+  size: number;
+  ext: string;
+  ocrPages: number;
+}
+
+const AUDIO_EXTS = [
+  'mp3',
+  'wav',
+  'm4a',
+  'ogg',
+  'oga',
+  'opus',
+  'aac',
+  'flac',
+  'webm',
+  'weba',
+  'aiff',
+  'aif',
+  'mp4',
+  'mpeg',
+  'mpga',
+  'amr',
+  '3gp',
+];
+
+export default function NewSummaryPage() {
+  const navigate = useNavigate();
+  const { refreshProfile } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+
+  const [title, setTitle] = useState('');
+  const [subject, setSubject] = useState('');
+  const [lectureText, setLectureText] = useState('');
+  const [summaryLanguage, setSummaryLanguage] = useState('Tamil');
+  const [summaryLength, setSummaryLength] = useState('Detailed');
+  const [includeGlossary, setIncludeGlossary] = useState(true);
+
+  const [selectedFile, setSelectedFile] = useState<SelectedFileMeta | null>(null);
+  const [audioFile, setAudioFile] = useState<string | null>(null);
+  const [audioNote, setAudioNote] = useState('');
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [pageCount, setPageCount] = useState<number | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [extracting, setExtracting] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [estimate, setEstimate] = useState<EstimateResult | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [extractWarning, setExtractWarning] = useState('');
+  const [lowTextBaseline, setLowTextBaseline] = useState('');
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const pillBtn = (active: boolean) =>
+    `px-3.5 py-1.5 rounded-full text-xs transition-all duration-200 ${
+      active ? 'pill-active' : 'pill-inactive'
+    }`;
+
+  const runCostEstimate = async (
+    textOverride?: string,
+    lengthOverride = summaryLength,
+    glossaryOverride = includeGlossary,
+  ) => {
+    const content = (textOverride ?? lectureText).trim();
+    if (content.length < 30) {
+      setEstimate(null);
+      return;
+    }
+    try {
+      const { data } = await api.post('/summaries/estimate', {
+        text: content,
+        summary_length: lengthOverride.toLowerCase(),
+        include_glossary: glossaryOverride,
+      });
+      setEstimate(data);
+    } catch {
+      // Non-blocking estimation failure
+    }
+  };
+
+  useEffect(() => {
+    if (lectureText.trim().length < 30) {
+      setEstimate(null);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      void runCostEstimate(lectureText, summaryLength, includeGlossary);
+    }, 300);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summaryLength, includeGlossary]);
+
+  const handleAudioSelect = async (file?: File) => {
+    if (!file) return;
+    setError('');
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!AUDIO_EXTS.includes(ext) && !file.type?.startsWith('audio/')) {
+      setError(
+        'Unsupported audio format. Supported formats: .mp3, .wav, .m4a, .ogg, .opus, .aac, .flac, .webm, .aiff, .mp4, .amr, .3gp.',
+      );
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      setError('Audio file exceeds the 50 MB limit.');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    setUploadingAudio(true);
+    try {
+      const { data } = await api.post('/lectures/audio-optional', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 240000,
+      });
+      setAudioFile(file.name);
+      setAudioNote(data.message);
+      if (!title.trim() && data.suggested_title) {
+        setTitle(data.suggested_title);
+      }
+      if (data.transcribed_text) {
+        const nextText = lectureText.trim()
+          ? `${lectureText.trim()}\n\n--- Audio Transcription ---\n${data.transcribed_text}`
+          : data.transcribed_text;
+        setLectureText(nextText);
+        setExtractWarning('');
+        setLowTextBaseline('');
+        await runCostEstimate(nextText);
+        setToast({ type: 'success', message: 'Full audio transcribed and added below.' });
+      } else {
+        setToast({ type: 'success', message: 'Optional audio attached.' });
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not process audio file.'));
+    } finally {
+      setUploadingAudio(false);
+    }
+  };
+
+  const handleFileExtract = async (file?: File) => {
+    if (!file) return;
+    setError('');
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (AUDIO_EXTS.includes(ext) || file.type?.startsWith('audio/')) {
+      await handleAudioSelect(file);
+      return;
+    }
+    if (!['pdf', 'docx', 'doc', 'txt'].includes(ext)) {
+      setError(
+        'Unsupported file type. Upload a .pdf, .docx, .doc, .txt, or audio file (.mp3, .wav, .m4a, .ogg, .opus, .aac, .flac, .webm).',
+      );
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setError('File exceeds the 25 MB maximum upload size.');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    setExtracting(true);
+    setUploadProgress(0);
+    try {
+      const { data } = await api.post('/lectures/extract', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 180000,
+        onUploadProgress: (evt) => {
+          if (evt.total) {
+            setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+          }
+        },
+      });
+      setSelectedFile({
+        name: data.filename,
+        size: data.file_size_bytes,
+        ext,
+        ocrPages: data.ocr_pages_used || 0,
+      });
+      setPageCount(data.page_count);
+      setLectureText(data.extracted_text);
+      if (!title.trim() && data.suggested_title) {
+        setTitle(data.suggested_title);
+      }
+      if (data.is_low_text && data.warning) {
+        setExtractWarning(data.warning);
+        setLowTextBaseline(data.extracted_text || '');
+      } else {
+        setExtractWarning('');
+        setLowTextBaseline('');
+        const ocrNote =
+          data.ocr_pages_used > 0 ? ` (OCR applied on ${data.ocr_pages_used} slide/page)` : '';
+        setToast({
+          type: 'success',
+          message: `Lecture text extracted${ocrNote}. Review below before generating.`,
+        });
+      }
+      await runCostEstimate(data.extracted_text);
+    } catch (err) {
+      setExtractWarning('');
+      setLowTextBaseline('');
+      setError(getErrorMessage(err, 'Failed to extract text from the uploaded file.'));
+    } finally {
+      setExtracting(false);
+    }
+  };
+
+  const clearAudio = () => {
+    setAudioFile(null);
+    setAudioNote('');
+    if (audioInputRef.current) audioInputRef.current.value = '';
+  };
+
+  const clearUpload = () => {
+    setSelectedFile(null);
+    setPageCount(null);
+    setUploadProgress(0);
+    setExtractWarning('');
+    setLowTextBaseline('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleGenerate = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    const content = lectureText.trim();
+    const wordCount = content ? content.split(/\s+/).length : 0;
+    if (content.length < 40 || wordCount < 12) {
+      setError(
+        'Please upload text-based lecture notes or paste at least 12 words of lecture content.',
+      );
+      return;
+    }
+    if (extractWarning && (content === lowTextBaseline.trim() || wordCount < 35)) {
+      setError(
+        'Too little lecture text was extracted from this PDF (it may be scanned or image-based slides). Please paste the lecture text below or upload a text-based PDF/notes before generating.',
+      );
+      return;
+    }
+
+    setGenerating(true);
+    try {
+      const { data } = await api.post(
+        '/summaries/generate',
+        {
+          title: title.trim() || 'Untitled Lecture',
+          subject: subject.trim() || 'General Studies',
+          source_language: 'Auto',
+          summary_language: summaryLanguage,
+          summary_length: summaryLength.toLowerCase(),
+          include_glossary: includeGlossary,
+          input_type: selectedFile ? selectedFile.ext || 'txt' : audioFile ? 'audio' : 'text',
+          original_filename: selectedFile?.name || audioFile || null,
+          file_size_bytes: selectedFile?.size || null,
+          page_count: pageCount,
+          content_text: content,
+        },
+        { timeout: 180000 },
+      );
+      await refreshProfile();
+      navigate(`/summary/${data.summary_id}`, { state: { initialData: data } });
+    } catch (err) {
+      setError(getErrorMessage(err, 'Summary generation failed. Please try again.'));
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  return (
+    <div>
+      <header className="mb-6">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight heading-glow">New Summary</h1>
+        <p className="mt-1 text-sm text-[#164E63]">
+          Upload lecture PDFs, Word notes, text, or audio — source language is detected
+          automatically.
+        </p>
+      </header>
+
+      {error && (
+        <div
+          className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-sm text-rose-700"
+          role="alert"
+        >
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleGenerate} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-7 space-y-5">
+          <div className="glass-panel rounded-3xl p-5 sm:p-6">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                void handleFileExtract(e.dataTransfer.files?.[0]);
+              }}
+              className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-all duration-200 ${
+                dragging
+                  ? 'border-[#06B6D4] bg-[#CFFAFE]/70 shadow-[0_0_24px_rgba(6,182,212,0.2)]'
+                  : 'border-[#06B6D4]/45 bg-white/55 hover:border-[#0284C7] hover:bg-white/75'
+              }`}
+            >
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#06B6D4] to-[#0EA5E9] text-white flex items-center justify-center mx-auto shadow-[0_6px_18px_rgba(6,182,212,0.32)]">
+                <Upload className="w-5 h-5" />
+              </div>
+              <p className="mt-3.5 text-sm font-semibold text-[#082F49]">
+                Drag &amp; drop lecture file here, or browse
+              </p>
+              <p className="mt-1 text-xs text-[#0E7490]">
+                PDF, DOCX, DOC, TXT (max 25 MB) · Audio recordings (max 50 MB)
+              </p>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.docx,.doc,.txt,.mp3,.wav,.m4a,.ogg,.oga,.opus,.aac,.flac,.webm,.weba,.aiff,.aif,.mp4,.mpeg,.mpga,.amr,.3gp,audio/*"
+                className="hidden"
+                onChange={(e) => void handleFileExtract(e.target.files?.[0])}
+              />
+              <input
+                ref={audioInputRef}
+                type="file"
+                accept=".mp3,.wav,.m4a,.ogg,.oga,.opus,.aac,.flac,.webm,.weba,.aiff,.aif,.mp4,.mpeg,.mpga,.amr,.3gp,audio/*"
+                className="hidden"
+                onChange={(e) => void handleAudioSelect(e.target.files?.[0])}
+              />
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={extracting}
+                  className="btn-aqua px-4 py-2 rounded-xl text-xs"
+                >
+                  {extracting ? 'Extracting...' : 'Choose file'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => audioInputRef.current?.click()}
+                  disabled={uploadingAudio}
+                  className="btn-glass px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5"
+                >
+                  <Music className="w-3.5 h-3.5 text-[#0284C7]" />
+                  <span>{uploadingAudio ? 'Transcribing audio...' : 'Optional audio'}</span>
+                </button>
+              </div>
+
+              {extracting && uploadProgress > 0 && (
+                <div className="mt-4 max-w-xs mx-auto">
+                  <div className="h-1.5 rounded-full bg-[#CFFAFE] overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#06B6D4] to-[#0284C7] transition-all"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {selectedFile && (
+                <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#CFFAFE] border border-[#06B6D4]/40 text-xs text-[#082F49] font-medium">
+                  <FileText className="w-3.5 h-3.5 text-[#0284C7]" />
+                  <span>
+                    {selectedFile.name}
+                    {pageCount ? ` (${pageCount} page${pageCount > 1 ? 's' : ''})` : ''}
+                    {selectedFile.ocrPages > 0 ? ` · OCR ${selectedFile.ocrPages}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearUpload}
+                    aria-label="Remove uploaded file"
+                    className="hover:text-[#082F49] transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {audioFile && (
+                <div className="mt-2.5 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-xs text-emerald-800 font-medium">
+                  <Music className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {audioFile}: {audioNote}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearAudio}
+                    aria-label="Remove audio attachment"
+                    className="hover:text-emerald-950 ml-1"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {extractWarning && (
+              <div
+                className="mt-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs sm:text-[13px] text-amber-900 flex items-start gap-2.5"
+                role="alert"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <div>
+                  <p className="font-semibold">Limited text extracted from PDF</p>
+                  <p className="mt-0.5 leading-relaxed">{extractWarning}</p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label
+                  htmlFor="lecture-title"
+                  className="block text-xs font-semibold text-[#0E7490] mb-1.5"
+                >
+                  Lecture title
+                </label>
+                <input
+                  id="lecture-title"
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g., Lecture 4: Normalization"
+                  className="glass-input px-3.5 py-2.5"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="lecture-subject"
+                  className="block text-xs font-semibold text-[#0E7490] mb-1.5"
+                >
+                  Subject / Course
+                </label>
+                <input
+                  id="lecture-subject"
+                  type="text"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="e.g., Database Systems"
+                  className="glass-input px-3.5 py-2.5"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="lecture-text"
+                  className="block text-xs font-semibold text-[#082F49]"
+                >
+                  {selectedFile ? 'Extracted lecture text preview' : 'Or paste lecture text'}
+                </label>
+                {lectureText.length > 0 && (
+                  <span className="text-[11px] font-medium text-[#0284C7]">
+                    {lectureText.trim() ? lectureText.trim().split(/\s+/).length.toLocaleString() : 0}{' '}
+                    words · {lectureText.length.toLocaleString()} chars
+                  </span>
+                )}
+              </div>
+              <textarea
+                id="lecture-text"
+                rows={8}
+                value={lectureText}
+                onChange={(e) => setLectureText(e.target.value)}
+                onBlur={() => void runCostEstimate()}
+                placeholder="Paste your lecture text here..."
+                className="glass-input px-3.5 py-3 resize-y leading-relaxed"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 glass-panel rounded-3xl p-5 sm:p-6 space-y-5 lg:sticky lg:top-24">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-[#082F49]">Summary settings</h2>
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#CFFAFE] border border-[#06B6D4]/35 text-[#0E7490]">
+              Auto-detect source
+            </span>
+          </div>
+
+          <div>
+            <p className="text-xs font-semibold text-[#0E7490] mb-2">Summary language</p>
+            <div className="flex flex-wrap gap-2">
+              {['Tamil', 'Sinhala', 'Simple English'].map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() => setSummaryLanguage(lang)}
+                  className={pillBtn(summaryLanguage === lang)}
+                >
+                  {lang}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-xs font-semibold text-[#0E7490] mb-2">Summary length</p>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { value: 'Short', label: 'Short · 5 key points' },
+                { value: 'Detailed', label: 'Detailed · Topic-wise' },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setSummaryLength(opt.value)}
+                  className={pillBtn(summaryLength === opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="flex items-center gap-3 cursor-pointer select-none glass-inset rounded-xl px-3.5 py-2.5 hover:border-[#06B6D4]/50 transition-colors">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={includeGlossary}
+              aria-label="Include technical glossary (EN · SI · TA)"
+              onClick={() => setIncludeGlossary((prev) => !prev)}
+              className={`w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 ${
+                includeGlossary
+                  ? 'bg-gradient-to-br from-[#06B6D4] to-[#0EA5E9] border-[#0284C7] text-white shadow-sm'
+                  : 'bg-white border-[#0EA5E9]/40'
+              }`}
+            >
+              {includeGlossary && <Check className="w-3 h-3 stroke-[3]" />}
+            </button>
+            <span className="text-xs sm:text-[13px] font-medium text-[#082F49]">
+              Include technical glossary (EN · SI · TA)
+            </span>
+          </label>
+
+          {estimate && (
+            <div className="glass-inset rounded-xl px-3.5 py-2.5 text-xs text-[#0E7490] flex items-center justify-between">
+              <span>
+                Est. {estimate.estimated_chunks} chunk{estimate.estimated_chunks > 1 ? 's' : ''} ·{' '}
+                ~{estimate.estimated_input_tokens} tokens
+              </span>
+              <span className="font-semibold text-[#082F49]">
+                ~${estimate.estimated_cost_usd.toFixed(5)}
+              </span>
+            </div>
+          )}
+
+          <DisclaimerBanner compact />
+
+          <button
+            type="submit"
+            disabled={generating}
+            className="w-full py-3 px-4 rounded-xl btn-aqua disabled:opacity-60 text-sm flex items-center justify-center gap-2"
+          >
+            {generating ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Sparkles className="w-4 h-4" />
+            )}
+            <span>{generating ? 'Generating summary...' : 'Generate summary'}</span>
+          </button>
+        </div>
+      </form>
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
+    </div>
+  );
+}

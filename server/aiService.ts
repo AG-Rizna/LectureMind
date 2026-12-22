@@ -1,0 +1,426 @@
+import { GoogleGenAI } from '@google/genai';
+import { filterGlossaryItems } from './glossaryKb.ts';
+import {
+  chunkText,
+  demoGenerateJson,
+  sanitizeQuickRevisionData,
+  type LLMResult,
+  type SanitizedQuickRevision,
+} from './lectureLogic.ts';
+
+export class ServiceError extends Error {
+  statusCode: number;
+  title: string;
+
+  constructor(statusCode: number, title: string, message: string) {
+    super(message);
+    this.statusCode = statusCode;
+    this.title = title;
+  }
+}
+
+function getActiveGeminiKey(): string {
+  const key = (process.env.GEMINI_API_KEY || '').trim();
+  if (!key || key === 'MY_GEMINI_API_KEY') return '';
+  return key;
+}
+
+export function getActiveProviderInfo(): { provider: string; model: string } {
+  const key = getActiveGeminiKey();
+  const requested = (process.env.AI_PROVIDER || '').trim().toLowerCase();
+  if (requested === 'demo' || !key) {
+    return { provider: 'demo', model: 'demo-offline-v1' };
+  }
+  return { provider: 'gemini', model: 'gemini-helium' };
+}
+
+let cachedAi: GoogleGenAI | null = null;
+let cachedAudioAi: GoogleGenAI | null = null;
+
+function getAiClient(): GoogleGenAI {
+  if (!cachedAi) {
+    cachedAi = new GoogleGenAI({
+      apiKey: getActiveGeminiKey(),
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  }
+  return cachedAi;
+}
+
+function getAudioAiClient(): GoogleGenAI {
+  if (!cachedAudioAi) {
+    cachedAudioAi = new GoogleGenAI({
+      apiKey: getActiveGeminiKey(),
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  }
+  return cachedAudioAi;
+}
+
+function parseJsonResponse(rawText: string): Record<string, unknown> {
+  let cleaned = (rawText || '').trim();
+  if (cleaned.startsWith('```')) {
+    cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  }
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+      } catch {
+        // Fall through
+      }
+    }
+    throw new ServiceError(
+      502,
+      'Invalid AI JSON response',
+      'The AI service returned malformed JSON. Please retry.',
+    );
+  }
+}
+
+async function generateJson(
+  systemPrompt: string,
+  userPrompt: string,
+  schema?: Record<string, unknown>,
+): Promise<LLMResult> {
+  const { provider, model } = getActiveProviderInfo();
+  if (provider === 'demo') {
+    return demoGenerateJson(userPrompt);
+  }
+
+  const ai = getAiClient();
+  const maxRetries = 3;
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      const interaction = await ai.interactions.create({
+        model,
+        input: userPrompt,
+        system_instruction: systemPrompt,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: schema
+          ? ({
+              type: 'text',
+              mime_type: 'application/json',
+              schema,
+            } as never)
+          : ({ type: 'text', mime_type: 'application/json' } as never),
+      });
+
+      const text = interaction.output_text ?? '';
+      const data = parseJsonResponse(text);
+      const usage = (interaction as unknown as { usage?: Record<string, number> }).usage;
+      const promptTokens = Number(
+        usage?.total_input_tokens ?? usage?.input_tokens ?? Math.max(50, Math.floor(userPrompt.length / 4)),
+      );
+      const completionTokens = Number(
+        usage?.total_output_tokens ?? usage?.output_tokens ?? Math.max(50, Math.floor(text.length / 4)),
+      );
+
+      return {
+        data,
+        promptTokens,
+        completionTokens,
+        modelUsed: model,
+        provider: 'gemini',
+      };
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? ((err as { status: number }).status)
+          : 500;
+
+      if (status === 400 || status === 401 || status === 403) {
+        throw new ServiceError(
+          502,
+          'AI provider authentication or configuration error',
+          `Gemini API error: ${message}. Check your GEMINI_API_KEY in Settings > Secrets.`,
+        );
+      }
+      if (status === 429 && attempt < maxRetries - 1) {
+        await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
+        continue;
+      }
+      if (status >= 500 && attempt < maxRetries - 1) {
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+        continue;
+      }
+      if (status === 429) {
+        throw new ServiceError(
+          429,
+          'AI API rate limit reached',
+          'Gemini rate limit or quota reached. Please try again shortly.',
+        );
+      }
+      throw new ServiceError(
+        502,
+        'AI generation failed',
+        `Could not generate response from Gemini API: ${message}`,
+      );
+    }
+  }
+
+  throw new ServiceError(
+    504,
+    'AI service connection failed',
+    lastError instanceof Error ? lastError.message : 'Unable to reach Gemini API.',
+  );
+}
+
+function languageStyleGuidance(targetLanguage: string): string {
+  if (targetLanguage === 'Tamil') {
+    return (
+      "Write BOTH 'summary_text' (including headings/subheadings) AND EVERY item in 'key_points' in clear, " +
+      'natural, grammatically accurate academic Tamil (valid Tamil Unicode ONLY — NEVER mix Bengali, Hindi, ' +
+      'or Sinhala characters). Keep essential English technical terms in parentheses on first mention ' +
+      '(e.g., தரவுத்தள இயல்பாக்கம் (Database Normalization)). ' +
+      'Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.'
+    );
+  }
+  if (targetLanguage === 'Sinhala') {
+    return (
+      "Write BOTH 'summary_text' (including headings/subheadings) AND EVERY item in 'key_points' in clear, " +
+      'natural, grammatically accurate academic Sinhala (valid Sinhala Unicode ONLY — NEVER mix Tamil, Bengali, ' +
+      'or Hindi characters). Keep essential English technical terms in parentheses on first mention ' +
+      '(e.g., දත්ත සමුදාය සාමාන්‍යකරණය (Database Normalization)). ' +
+      'Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.'
+    );
+  }
+  return (
+    "Write BOTH 'summary_text' AND EVERY item in 'key_points' in Simple English: clear, direct, student-friendly " +
+    'academic sentences that explain complex ideas simply without losing technical precision. Preserve all ' +
+    'technical terms, mathematical formulas, equations, symbols, and concrete examples from the lecture verbatim.'
+  );
+}
+
+export async function generateStructuredSummary(params: {
+  lectureText: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+  summaryLength: string;
+  includeGlossary: boolean;
+}) {
+  const { lectureText, sourceLanguage, targetLanguage, summaryLength, includeGlossary } = params;
+  const chunks = chunkText(lectureText);
+  let totalPromptTokens = 0;
+  let totalCompletionTokens = 0;
+  let workingText = lectureText;
+
+  if (chunks.length > 1) {
+    const intermediateNotes: string[] = [];
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const res = await generateJson(
+        'You are a precise academic lecture analyzer. Read ONLY the provided lecture chunk and extract ' +
+          'its actual content without inventing or adding any outside facts. Identify all main topics, ' +
+          'subtopics, definitions, formulas/equations, classifications/types, comparisons, and concrete ' +
+          'examples present in this chunk. Ignore cover-slide metadata. Return valid JSON only with keys: ' +
+          'topics (array of strings), chunk_summary (string), key_points (array of strings), formulas_and_examples (array of strings).',
+        `TASK_TYPE: CHUNK_EXTRACT\nSOURCE_LANGUAGE: ${sourceLanguage}\nCHUNK_INDEX: ${idx + 1}/${chunks.length}\nLECTURE_CONTENT:\n${chunks[idx]}`,
+      );
+      totalPromptTokens += res.promptTokens;
+      totalCompletionTokens += res.completionTokens;
+      const chunkTopics = Array.isArray(res.data.topics)
+        ? res.data.topics.map(String).filter(Boolean)
+        : [];
+      const chunkSum = String(res.data.chunk_summary ?? '').trim();
+      const chunkPts = Array.isArray(res.data.key_points)
+        ? res.data.key_points.map(String).filter(Boolean)
+        : [];
+      const chunkFx = Array.isArray(res.data.formulas_and_examples)
+        ? res.data.formulas_and_examples.map(String).filter(Boolean)
+        : [];
+      const parts = [`Section ${idx + 1}:`];
+      if (chunkTopics.length) parts.push(`Topics: ${chunkTopics.join('; ')}`);
+      if (chunkSum) parts.push(chunkSum);
+      if (chunkPts.length) parts.push(chunkPts.map((p) => `- ${p}`).join('\n'));
+      if (chunkFx.length) parts.push('Formulas & Examples:\n' + chunkFx.map((f) => `- ${f}`).join('\n'));
+      intermediateNotes.push(parts.join('\n'));
+    }
+    workingText = intermediateNotes.join('\n\n');
+  }
+
+  const langGuidance = languageStyleGuidance(targetLanguage);
+  const lengthInstruction =
+    summaryLength === 'short'
+      ? 'MODE: SHORT SUMMARY (5 Important Points).\n' +
+        "- In 'summary_text': Start with a brief '## Main Topic' (localized in the target language) " +
+        "followed by EXACTLY 5 clear, numbered important points ('1. ' through '5. ').\n" +
+        "- In 'key_points': Return EXACTLY 5 concise, high-impact exam revision points spanning the lecture."
+      : 'MODE: DETAILED SUMMARY (Topic-Wise Explanation).\n' +
+        "- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings, '### ' subheadings, " +
+        "numbered points ('1. '), and bullet points ('- ') for definitions, formulas, and examples.\n" +
+        "- In 'key_points': Return 8 to 12 high-yield examination revision points across every topic.";
+
+  const glossaryInstruction = includeGlossary
+    ? "Extract 5 to 12 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' " +
+      '(each with term_en, meaning_si, meaning_ta, explanation). Exclude generic slide headings and course codes.'
+    : "Return 'glossary' as an empty list [].";
+
+  const finalRes = await generateJson(
+    'You are LectureMind, a specialized academic study assistant for Sri Lankan university students.\n' +
+      `TARGET_LANGUAGE: ${targetLanguage}\n${langGuidance}\n${lengthInstruction}\n${glossaryInstruction}\n` +
+      "Return strict valid JSON ONLY with keys: 'summary_text' (string), 'key_points' (array of strings), 'glossary' (array of objects).",
+    `TASK_TYPE: SUMMARIZE\nSOURCE_LANGUAGE: ${sourceLanguage}\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\nINCLUDE_GLOSSARY: ${includeGlossary}\nLECTURE_CONTENT:\n${workingText}`,
+  );
+
+  totalPromptTokens += finalRes.promptTokens;
+  totalCompletionTokens += finalRes.completionTokens;
+
+  const cleanedData: Record<string, unknown> = { ...finalRes.data };
+  let rawPoints = Array.isArray(cleanedData.key_points)
+    ? cleanedData.key_points.map((p) => String(p).trim()).filter(Boolean)
+    : [];
+  if (summaryLength === 'short' && rawPoints.length > 5) rawPoints = rawPoints.slice(0, 5);
+  else if (summaryLength === 'medium' && rawPoints.length > 10) rawPoints = rawPoints.slice(0, 10);
+  cleanedData.key_points = rawPoints;
+
+  if (includeGlossary) {
+    if (Array.isArray(cleanedData.glossary)) {
+      cleanedData.glossary = filterGlossaryItems(
+        cleanedData.glossary as Array<Record<string, unknown>>,
+        lectureText,
+        sourceLanguage === 'English',
+      );
+    } else {
+      cleanedData.glossary = [];
+    }
+  } else {
+    cleanedData.glossary = [];
+  }
+
+  return {
+    data: cleanedData,
+    promptTokens: totalPromptTokens,
+    completionTokens: totalCompletionTokens,
+    modelUsed: finalRes.modelUsed,
+    provider: finalRes.provider,
+    chunkCount: chunks.length,
+  };
+}
+
+export async function translateSummaryToLanguage(params: {
+  summaryText: string;
+  keyPoints: string[];
+  targetLanguage: string;
+  sourceText?: string | null;
+  summaryLength?: string;
+}): Promise<LLMResult> {
+  const { summaryText, keyPoints, targetLanguage, sourceText, summaryLength = 'detailed' } = params;
+  const langGuidance = languageStyleGuidance(targetLanguage);
+  const systemPrompt =
+    'You are LectureMind\'s multilingual academic translator. Translate the provided structured lecture summary ' +
+    `and exam revision key points accurately into ${targetLanguage}.\n` +
+    `1. ${langGuidance}\n` +
+    "2. Preserve the EXACT Markdown structure of 'summary_text'.\n" +
+    '3. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).';
+
+  const joinedPoints = keyPoints.map((pt, idx) => `${idx + 1}. ${pt}`).join('\n');
+  const trimmedSource = sourceText ? sourceText.slice(0, 25000) : '';
+  const sourceBlock = trimmedSource ? `\n\nORIGINAL_SOURCE:\n${trimmedSource}` : '';
+  const userPrompt =
+    `TASK_TYPE: TRANSLATE_SUMMARY\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\n` +
+    `LECTURE_CONTENT:\nSummary:\n${summaryText}\n\nKey points:\n${joinedPoints}${sourceBlock}`;
+
+  return generateJson(systemPrompt, userPrompt);
+}
+
+export async function translateSinhalaMessageForStudent(sinhalaMessage: string): Promise<LLMResult> {
+  const systemPrompt =
+    "You are LectureMind's Sinhala-to-Tamil campus communication helper for Tamil-speaking university students. " +
+    'Given a Sinhala message from a classmate or lecturer, return strict JSON with:\n' +
+    '- tamil_meaning: natural Tamil translation\n' +
+    '- suggested_sinhala_reply: polite, natural Sinhala reply\n' +
+    '- reply_tamil_pronunciation: how to pronounce the Sinhala reply written clearly in Tamil script.';
+  const userPrompt = `TASK_TYPE: HELPER_TRANSLATE\nSINHALA_MESSAGE:\n${sinhalaMessage}`;
+  return generateJson(systemPrompt, userPrompt);
+}
+
+export async function generatePhrasesForSituation(situation: string): Promise<LLMResult> {
+  const systemPrompt =
+    'Generate 2 natural, practical university Sinhala phrases for the given student situation. ' +
+    "Return JSON only with key 'phrases' containing an array of objects with keys: " +
+    'sinhala_phrase, tamil_pronunciation (Tamil script phonetics), tamil_meaning.';
+  const userPrompt = `TASK_TYPE: HELPER_PHRASES\nSITUATION: ${situation}`;
+  return generateJson(systemPrompt, userPrompt);
+}
+
+export async function generateQuickRevisionKit(params: {
+  lectureText: string;
+  summaryText: string;
+  targetLanguage: string;
+}): Promise<{ kit: SanitizedQuickRevision; res: LLMResult }> {
+  const { lectureText, summaryText, targetLanguage } = params;
+  const langGuidance = languageStyleGuidance(targetLanguage);
+  const systemPrompt =
+    "You are LectureMind's Quick Revision generator for university students.\n" +
+    'Generate MCQs, Flashcards, and Short Questions STRICTLY grounded in the provided lecture content.\n' +
+    `1. LANGUAGE: ${langGuidance}\n` +
+    '2. Return strict valid JSON ONLY with keys:\n' +
+    "   - 'mcqs': array of 5 objects { question, options (4 strings), correct_index (0-3), explanation }\n" +
+    "   - 'flashcards': array of 6 objects { front, back }\n" +
+    "   - 'short_questions': array of 5 objects { question, answer }";
+  const userPrompt =
+    `TASK_TYPE: QUICK_REVISION\nTARGET_LANGUAGE: ${targetLanguage}\n` +
+    `SUMMARY_REFERENCE:\n${summaryText.slice(0, 6000)}\n\nLECTURE_CONTENT:\n${lectureText.slice(0, 28000)}`;
+
+  const res = await generateJson(systemPrompt, userPrompt);
+  return { kit: sanitizeQuickRevisionData(res.data), res };
+}
+
+export async function transcribeAudioWithGemini(
+  audioBytes: Buffer,
+  mimeType: string,
+): Promise<{ transcribedText: string | null; message: string }> {
+  const { provider } = getActiveProviderInfo();
+  if (provider === 'demo') {
+    return {
+      transcribedText: null,
+      message:
+        'Optional audio validated. Configure GEMINI_API_KEY in Settings > Secrets to transcribe audio automatically, or paste/upload notes directly.',
+    };
+  }
+
+  try {
+    const audioAi = getAudioAiClient();
+    const interaction = await audioAi.interactions.create({
+      model: 'gemini-3.5-transcribe',
+      input: [
+        {
+          type: 'audio',
+          data: audioBytes.toString('base64'),
+          mime_type: mimeType,
+        },
+        {
+          type: 'text',
+          text:
+            'Transcribe this university lecture audio recording accurately in its spoken language(s) ' +
+            '(Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly.',
+        },
+      ],
+      store: false,
+    });
+    const txt = (interaction.output_text || '').trim();
+    if (txt) {
+      return { transcribedText: txt, message: 'Full audio transcribed successfully.' };
+    }
+    return {
+      transcribedText: null,
+      message: 'Audio validated, but transcription returned no text.',
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      transcribedText: null,
+      message: `Audio validated, but transcription could not complete: ${message}`,
+    };
+  }
+}
