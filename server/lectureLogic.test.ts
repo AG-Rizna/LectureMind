@@ -9,6 +9,7 @@ import {
   demoGenerateJson,
   detectSourceLanguage,
   isUniversityEmail,
+  matchesTargetLanguageScript,
   sanitizeQuickRevisionData,
   stripRepeatedHeadersFooters,
 } from './lectureLogic.ts';
@@ -166,4 +167,42 @@ test('demoGenerateJson generates structured outputs for SUMMARIZE, HELPER_TRANSL
   );
   assert.ok(Array.isArray(qrRes.data.mcqs) && (qrRes.data.mcqs as unknown[]).length > 0);
   assert.ok(Array.isArray(qrRes.data.flashcards) && (qrRes.data.flashcards as unknown[]).length > 0);
+});
+
+test('matchesTargetLanguageScript verifies Tamil, Sinhala, and Simple English output scripts', () => {
+  assert.equal(
+    matchesTargetLanguageScript(
+      'தகவல் பாதுகாப்பு அச்சுறுத்தல்கள் மற்றும் பலவீனங்கள் (Threats and Vulnerabilities) பற்றிய சுருக்கம்.',
+      'Tamil',
+    ),
+    true,
+  );
+  assert.equal(
+    matchesTargetLanguageScript(
+      'A threat is a potential cause of harm, while a vulnerability is a weakness that the threat can exploit.',
+      'Tamil',
+    ),
+    false,
+  );
+  assert.equal(
+    matchesTargetLanguageScript(
+      'තොරතුරු ආරක්ෂණ තර්ජන සහ දුර්වලතා (Threats and Vulnerabilities) පිළිබඳ සාරාංශය.',
+      'Sinhala',
+    ),
+    true,
+  );
+  assert.equal(
+    matchesTargetLanguageScript(
+      'A threat is a potential cause of harm, while a vulnerability is a weakness that the threat can exploit.',
+      'Sinhala',
+    ),
+    false,
+  );
+  assert.equal(
+    matchesTargetLanguageScript(
+      'Information security protects data confidentiality, integrity, and availability.',
+      'Simple English',
+    ),
+    true,
+  );
 });

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { extractGroundedGlossaryTerms } from './glossaryKb.ts';
 
-export const CHUNK_MAX_CHARS = 6000;
+export const CHUNK_MAX_CHARS = 24000;
 
 export function isUniversityEmail(email: string): boolean {
   const normalized = String(email || '').trim().toLowerCase();
@@ -36,6 +36,24 @@ export function detectSourceLanguage(text: string): 'Sinhala' | 'Tamil' | 'Engli
     return 'Tamil';
   }
   return 'English';
+}
+
+export function matchesTargetLanguageScript(text: string, targetLanguage: string): boolean {
+  const sample = String(text || '').trim();
+  if (!sample) return false;
+  if (targetLanguage === 'Simple English' || targetLanguage === 'English') {
+    const sinhalaChars = (sample.match(/[\u0D80-\u0DFF]/g) || []).length;
+    const tamilChars = (sample.match(/[\u0B80-\u0BFF]/g) || []).length;
+    const latinChars = (sample.match(/[A-Za-z]/g) || []).length;
+    return latinChars >= Math.max(10, sinhalaChars + tamilChars);
+  }
+  const regex = targetLanguage === 'Tamil' ? /[\u0B80-\u0BFF]/g : targetLanguage === 'Sinhala' ? /[\u0D80-\u0DFF]/g : null;
+  if (!regex) return true;
+  const targetChars = (sample.match(regex) || []).length;
+  const latinChars = (sample.match(/[A-Za-z]/g) || []).length;
+  if (targetChars < 20) return false;
+  // Allow English technical terms in parentheses, but require substantial target-script coverage.
+  return targetChars / (targetChars + latinChars) >= 0.25 || targetChars >= latinChars * 0.4;
 }
 
 export function computeContentHash(text: string): string {

@@ -814,6 +814,22 @@ function detectSourceLanguage(text2) {
   }
   return "English";
 }
+function matchesTargetLanguageScript(text2, targetLanguage) {
+  const sample = String(text2 || "").trim();
+  if (!sample) return false;
+  if (targetLanguage === "Simple English" || targetLanguage === "English") {
+    const sinhalaChars = (sample.match(/[\u0D80-\u0DFF]/g) || []).length;
+    const tamilChars = (sample.match(/[\u0B80-\u0BFF]/g) || []).length;
+    const latinChars2 = (sample.match(/[A-Za-z]/g) || []).length;
+    return latinChars2 >= Math.max(10, sinhalaChars + tamilChars);
+  }
+  const regex = targetLanguage === "Tamil" ? /[\u0B80-\u0BFF]/g : targetLanguage === "Sinhala" ? /[\u0D80-\u0DFF]/g : null;
+  if (!regex) return true;
+  const targetChars = (sample.match(regex) || []).length;
+  const latinChars = (sample.match(/[A-Za-z]/g) || []).length;
+  if (targetChars < 20) return false;
+  return targetChars / (targetChars + latinChars) >= 0.25 || targetChars >= latinChars * 0.4;
+}
 function computeContentHash(text2) {
   return crypto2.createHash("sha256").update(text2.trim(), "utf8").digest("hex");
 }
@@ -1252,7 +1268,7 @@ var CHUNK_MAX_CHARS, BULLET_PREFIX_RE, PAGE_NUMBER_LINE_RE;
 var init_lectureLogic = __esm({
   "server/lectureLogic.ts"() {
     init_glossaryKb();
-    CHUNK_MAX_CHARS = 6e3;
+    CHUNK_MAX_CHARS = 24e3;
     BULLET_PREFIX_RE = /^[\u00b7\u2022\u2023\u25e6\u2043\u2219\u25aa\u25ab\u25cf\u25cb\u25a0\u25a1\uf0b7\uf0a7\uf0d8\uf0fc\u27a2\u27a4\u2794❖➢➔•●▪◦]+\s*/;
     PAGE_NUMBER_LINE_RE = /^(?:(?:page|slide)\s*)?\d{1,4}(?:\s*(?:\/|of)\s*\d{1,4})?$/i;
   }
@@ -1364,20 +1380,21 @@ async function generateJson(systemPrompt, userPrompt, schema) {
           `Gemini API error: ${message}. Check your GEMINI_API_KEY in Settings > Secrets.`
         );
       }
-      if (status === 429 && attempt < maxRetries - 1) {
-        await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
-        continue;
+      if (status === 429) {
+        const isDailyQuota = /per day|daily|quota/i.test(message);
+        if (!isDailyQuota && attempt < maxRetries - 1) {
+          await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
+          continue;
+        }
+        throw new ServiceError(
+          429,
+          "AI API rate limit reached",
+          isDailyQuota ? "Daily Gemini API quota reached for this key. Please retry after quota resets or use a key with higher quota." : "Gemini rate limit reached. Please try again shortly."
+        );
       }
       if (status >= 500 && attempt < maxRetries - 1) {
         await new Promise((r) => setTimeout(r, 1e3 * 2 ** attempt));
         continue;
-      }
-      if (status === 429) {
-        throw new ServiceError(
-          429,
-          "AI API rate limit reached",
-          "Gemini rate limit or quota reached. Please try again shortly."
-        );
       }
       throw new ServiceError(
         502,
@@ -1394,10 +1411,10 @@ async function generateJson(systemPrompt, userPrompt, schema) {
 }
 function languageStyleGuidance(targetLanguage) {
   if (targetLanguage === "Tamil") {
-    return "Write BOTH 'summary_text' (including headings/subheadings) AND EVERY item in 'key_points' in clear, natural, grammatically accurate academic Tamil (valid Tamil Unicode ONLY \u2014 NEVER mix Bengali, Hindi, or Sinhala characters). Keep essential English technical terms in parentheses on first mention (e.g., \u0BA4\u0BB0\u0BB5\u0BC1\u0BA4\u0BCD\u0BA4\u0BB3 \u0B87\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Database Normalization)). Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.";
+    return "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, natural, grammatically accurate academic Tamil (valid Tamil Unicode ONLY \u2014 NEVER return English sentences, and NEVER mix Bengali, Hindi, or Sinhala characters). Keep essential English technical terms ONLY inside parentheses on first mention (e.g., \u0BA4\u0BB0\u0BB5\u0BC1\u0BA4\u0BCD\u0BA4\u0BB3 \u0B87\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Database Normalization)). Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.";
   }
   if (targetLanguage === "Sinhala") {
-    return "Write BOTH 'summary_text' (including headings/subheadings) AND EVERY item in 'key_points' in clear, natural, grammatically accurate academic Sinhala (valid Sinhala Unicode ONLY \u2014 NEVER mix Tamil, Bengali, or Hindi characters). Keep essential English technical terms in parentheses on first mention (e.g., \u0DAF\u0DAD\u0DCA\u0DAD \u0DC3\u0DB8\u0DD4\u0DAF\u0DCF\u0DBA \u0DC3\u0DCF\u0DB8\u0DCF\u0DB1\u0DCA\u200D\u0DBA\u0D9A\u0DBB\u0DAB\u0DBA (Database Normalization)). Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.";
+    return "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, natural, grammatically accurate academic Sinhala (valid Sinhala Unicode ONLY \u2014 NEVER return English sentences, and NEVER mix Tamil, Bengali, or Hindi characters). Keep essential English technical terms ONLY inside parentheses on first mention (e.g., \u0DAF\u0DAD\u0DCA\u0DAD \u0DC3\u0DB8\u0DD4\u0DAF\u0DCF\u0DBA \u0DC3\u0DCF\u0DB8\u0DCF\u0DB1\u0DCA\u200D\u0DBA\u0D9A\u0DBB\u0DAB\u0DBA (Database Normalization)). Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.";
   }
   return "Write BOTH 'summary_text' AND EVERY item in 'key_points' in Simple English: clear, direct, student-friendly academic sentences that explain complex ideas simply without losing technical precision. Preserve all technical terms, mathematical formulas, equations, symbols, and concrete examples from the lecture verbatim.";
 }
@@ -1436,7 +1453,7 @@ ${chunks[idx]}`
   const langGuidance = languageStyleGuidance(targetLanguage);
   const lengthInstruction = summaryLength === "short" ? "MODE: SHORT SUMMARY (5 Important Points).\n- In 'summary_text': Start with a brief '## Main Topic' (localized in the target language) followed by EXACTLY 5 clear, numbered important points ('1. ' through '5. ').\n- In 'key_points': Return EXACTLY 5 concise, high-impact exam revision points spanning the lecture." : "MODE: DETAILED SUMMARY (Topic-Wise Explanation).\n- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings, '### ' subheadings, numbered points ('1. '), and bullet points ('- ') for definitions, formulas, and examples.\n- In 'key_points': Return 8 to 12 high-yield examination revision points across every topic.";
   const glossaryInstruction = includeGlossary ? "Extract 5 to 12 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' (each with term_en, meaning_si, meaning_ta, explanation). Exclude generic slide headings and course codes." : "Return 'glossary' as an empty list [].";
-  const finalRes = await generateJson(
+  let finalRes = await generateJson(
     `You are LectureMind, a specialized academic study assistant for Sri Lankan university students.
 TARGET_LANGUAGE: ${targetLanguage}
 ${langGuidance}
@@ -1449,10 +1466,32 @@ TARGET_LANGUAGE: ${targetLanguage}
 SUMMARY_LENGTH: ${summaryLength}
 INCLUDE_GLOSSARY: ${includeGlossary}
 LECTURE_CONTENT:
-${workingText}`
+${workingText}`,
+    SUMMARY_JSON_SCHEMA
   );
   totalPromptTokens += finalRes.promptTokens;
   totalCompletionTokens += finalRes.completionTokens;
+  if (finalRes.provider === "gemini" && (targetLanguage === "Tamil" || targetLanguage === "Sinhala") && !matchesTargetLanguageScript(String(finalRes.data.summary_text || ""), targetLanguage)) {
+    const initialPoints = Array.isArray(finalRes.data.key_points) ? finalRes.data.key_points.map((p) => String(p).trim()).filter(Boolean) : [];
+    const retryRes = await translateSummaryToLanguage({
+      summaryText: String(finalRes.data.summary_text || ""),
+      keyPoints: initialPoints,
+      targetLanguage,
+      summaryLength
+    });
+    totalPromptTokens += retryRes.promptTokens;
+    totalCompletionTokens += retryRes.completionTokens;
+    if (matchesTargetLanguageScript(String(retryRes.data.summary_text || ""), targetLanguage)) {
+      finalRes = {
+        ...finalRes,
+        data: {
+          ...finalRes.data,
+          summary_text: retryRes.data.summary_text,
+          key_points: retryRes.data.key_points
+        }
+      };
+    }
+  }
   const cleanedData = { ...finalRes.data };
   let rawPoints = Array.isArray(cleanedData.key_points) ? cleanedData.key_points.map((p) => String(p).trim()).filter(Boolean) : [];
   if (summaryLength === "short" && rawPoints.length > 5) rawPoints = rawPoints.slice(0, 5);
@@ -1502,7 +1541,7 @@ ${summaryText}
 
 Key points:
 ${joinedPoints}${sourceBlock}`;
-  return generateJson(systemPrompt, userPrompt);
+  return generateJson(systemPrompt, userPrompt, TRANSLATE_JSON_SCHEMA);
 }
 async function translateSinhalaMessageForStudent(sinhalaMessage) {
   const systemPrompt = "You are LectureMind's Sinhala-to-Tamil campus communication helper for Tamil-speaking university students. Given a Sinhala message from a classmate or lecturer, return strict JSON with:\n- tamil_meaning: natural Tamil translation\n- suggested_sinhala_reply: polite, natural Sinhala reply\n- reply_tamil_pronunciation: how to pronounce the Sinhala reply written clearly in Tamil script.";
@@ -1578,11 +1617,40 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
     };
   }
 }
-var ServiceError, cachedAi, cachedAudioAi;
+var SUMMARY_JSON_SCHEMA, TRANSLATE_JSON_SCHEMA, ServiceError, cachedAi, cachedAudioAi;
 var init_aiService = __esm({
   "server/aiService.ts"() {
     init_glossaryKb();
     init_lectureLogic();
+    SUMMARY_JSON_SCHEMA = {
+      type: "object",
+      properties: {
+        summary_text: { type: "string" },
+        key_points: { type: "array", items: { type: "string" } },
+        glossary: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              term_en: { type: "string" },
+              meaning_si: { type: "string" },
+              meaning_ta: { type: "string" },
+              explanation: { type: "string" }
+            },
+            required: ["term_en", "meaning_si", "meaning_ta", "explanation"]
+          }
+        }
+      },
+      required: ["summary_text", "key_points", "glossary"]
+    };
+    TRANSLATE_JSON_SCHEMA = {
+      type: "object",
+      properties: {
+        summary_text: { type: "string" },
+        key_points: { type: "array", items: { type: "string" } }
+      },
+      required: ["summary_text", "key_points"]
+    };
     ServiceError = class extends Error {
       constructor(statusCode, title, message) {
         super(message);
@@ -2551,7 +2619,8 @@ function createApp() {
         if (cachedMatches.length > 0) {
           const hit = cachedMatches[0];
           const isStaleDemo = hit.version.modelUsed === "demo-offline-v1" && activeProvider !== "demo";
-          if (!isStaleDemo) {
+          const isWrongScript = activeProvider !== "demo" && (summaryLanguage === "Tamil" || summaryLanguage === "Sinhala") && !matchesTargetLanguageScript(hit.version.summaryText, summaryLanguage);
+          if (!isStaleDemo && !isWrongScript) {
             res.status(201).json(await serializeSummaryDetail(hit.lecture, hit.summary, summaryLanguage));
             return;
           }
@@ -2663,7 +2732,8 @@ function createApp() {
           )
         ).limit(1);
         const isStaleDemo = existing && existing.modelUsed === "demo-offline-v1" && activeProvider !== "demo";
-        if (existing && !isStaleDemo) {
+        const isWrongScript = existing && activeProvider !== "demo" && (targetLanguage === "Tamil" || targetLanguage === "Sinhala") && !matchesTargetLanguageScript(existing.summaryText, targetLanguage);
+        if (existing && !isStaleDemo && !isWrongScript) {
           res.json({
             language: existing.language,
             summary_text: existing.summaryText,

@@ -197,7 +197,8 @@ export default function SummaryDetailPage() {
     initialState?.initialData?.active_language || 'Tamil',
   );
   const [loading, setLoading] = useState(!initialState?.initialData);
-  const [translating, setTranslating] = useState(false);
+  const [translatingLang, setTranslatingLang] = useState<string | null>(null);
+  const translating = Boolean(translatingLang);
   const [generatingRevision, setGeneratingRevision] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -265,11 +266,13 @@ export default function SummaryDetailPage() {
   };
 
   const handleLanguageSwitch = async (lang: string) => {
-    setActiveLang(lang);
-    if (!data || data.versions?.[lang]) {
+    if (!data) return;
+    if (data.versions?.[lang]) {
+      setActiveLang(lang);
+      setError('');
       return;
     }
-    setTranslating(true);
+    setTranslatingLang(lang);
     setError('');
     try {
       const res = await api.post(
@@ -288,11 +291,12 @@ export default function SummaryDetailPage() {
             }
           : prev,
       );
+      setActiveLang(lang);
       setToast({ type: 'success', message: `${lang} summary ready.` });
     } catch (err) {
       setError(getErrorMessage(err, `Failed to load ${lang} translation.`));
     } finally {
-      setTranslating(false);
+      setTranslatingLang(null);
     }
   };
 
@@ -465,13 +469,14 @@ export default function SummaryDetailPage() {
       </header>
 
       {/* Language Switcher Pills */}
-      <div className="flex flex-wrap items-center gap-2 mb-5">
+      <div className="flex flex-wrap items-center gap-2 mb-5" role="group" aria-label="Summary language">
         {LANGUAGES.map((lang) => {
           const isActive = activeLang === lang;
           return (
             <button
               key={lang}
               type="button"
+              aria-pressed={isActive}
               disabled={translating}
               onClick={() => handleLanguageSwitch(lang)}
               className={`px-4 py-1.5 rounded-full text-xs transition-all ${
@@ -482,10 +487,10 @@ export default function SummaryDetailPage() {
             </button>
           );
         })}
-        {translating && (
+        {translatingLang && (
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0284C7] ml-1">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            Generating {activeLang} version...
+            Generating {translatingLang} version...
           </span>
         )}
       </div>
@@ -503,10 +508,10 @@ export default function SummaryDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-5">
           <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-6">
-            {translating && !currentVersion ? (
+            {translatingLang && !currentVersion ? (
               <div className="py-10 flex flex-col items-center text-[#0E7490]">
                 <Loader2 className="w-5 h-5 animate-spin text-[#06B6D4] mb-2" />
-                <p className="text-xs">Translating lecture summary to {activeLang}...</p>
+                <p className="text-xs">Translating lecture summary to {translatingLang}...</p>
               </div>
             ) : currentVersion ? (
               <>

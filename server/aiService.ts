@@ -3,10 +3,42 @@ import { filterGlossaryItems } from './glossaryKb.ts';
 import {
   chunkText,
   demoGenerateJson,
+  matchesTargetLanguageScript,
   sanitizeQuickRevisionData,
   type LLMResult,
   type SanitizedQuickRevision,
 } from './lectureLogic.ts';
+
+const SUMMARY_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary_text: { type: 'string' },
+    key_points: { type: 'array', items: { type: 'string' } },
+    glossary: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          term_en: { type: 'string' },
+          meaning_si: { type: 'string' },
+          meaning_ta: { type: 'string' },
+          explanation: { type: 'string' },
+        },
+        required: ['term_en', 'meaning_si', 'meaning_ta', 'explanation'],
+      },
+    },
+  },
+  required: ['summary_text', 'key_points', 'glossary'],
+};
+
+const TRANSLATE_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary_text: { type: 'string' },
+    key_points: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['summary_text', 'key_points'],
+};
 
 export class ServiceError extends Error {
   statusCode: number;
@@ -146,20 +178,23 @@ async function generateJson(
           `Gemini API error: ${message}. Check your GEMINI_API_KEY in Settings > Secrets.`,
         );
       }
-      if (status === 429 && attempt < maxRetries - 1) {
-        await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
-        continue;
+      if (status === 429) {
+        const isDailyQuota = /per day|daily|quota/i.test(message);
+        if (!isDailyQuota && attempt < maxRetries - 1) {
+          await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
+          continue;
+        }
+        throw new ServiceError(
+          429,
+          'AI API rate limit reached',
+          isDailyQuota
+            ? 'Daily Gemini API quota reached for this key. Please retry after quota resets or use a key with higher quota.'
+            : 'Gemini rate limit reached. Please try again shortly.',
+        );
       }
       if (status >= 500 && attempt < maxRetries - 1) {
         await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
         continue;
-      }
-      if (status === 429) {
-        throw new ServiceError(
-          429,
-          'AI API rate limit reached',
-          'Gemini rate limit or quota reached. Please try again shortly.',
-        );
       }
       throw new ServiceError(
         502,
@@ -179,18 +214,18 @@ async function generateJson(
 function languageStyleGuidance(targetLanguage: string): string {
   if (targetLanguage === 'Tamil') {
     return (
-      "Write BOTH 'summary_text' (including headings/subheadings) AND EVERY item in 'key_points' in clear, " +
-      'natural, grammatically accurate academic Tamil (valid Tamil Unicode ONLY — NEVER mix Bengali, Hindi, ' +
-      'or Sinhala characters). Keep essential English technical terms in parentheses on first mention ' +
+      "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, " +
+      'natural, grammatically accurate academic Tamil (valid Tamil Unicode ONLY — NEVER return English sentences, and NEVER mix Bengali, Hindi, ' +
+      'or Sinhala characters). Keep essential English technical terms ONLY inside parentheses on first mention ' +
       '(e.g., தரவுத்தள இயல்பாக்கம் (Database Normalization)). ' +
       'Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.'
     );
   }
   if (targetLanguage === 'Sinhala') {
     return (
-      "Write BOTH 'summary_text' (including headings/subheadings) AND EVERY item in 'key_points' in clear, " +
-      'natural, grammatically accurate academic Sinhala (valid Sinhala Unicode ONLY — NEVER mix Tamil, Bengali, ' +
-      'or Hindi characters). Keep essential English technical terms in parentheses on first mention ' +
+      "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, " +
+      'natural, grammatically accurate academic Sinhala (valid Sinhala Unicode ONLY — NEVER return English sentences, and NEVER mix Tamil, Bengali, ' +
+      'or Hindi characters). Keep essential English technical terms ONLY inside parentheses on first mention ' +
       '(e.g., දත්ත සමුදාය සාමාන්‍යකරණය (Database Normalization)). ' +
       'Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.'
     );
@@ -265,15 +300,44 @@ export async function generateStructuredSummary(params: {
       '(each with term_en, meaning_si, meaning_ta, explanation). Exclude generic slide headings and course codes.'
     : "Return 'glossary' as an empty list [].";
 
-  const finalRes = await generateJson(
+  let finalRes = await generateJson(
     'You are LectureMind, a specialized academic study assistant for Sri Lankan university students.\n' +
       `TARGET_LANGUAGE: ${targetLanguage}\n${langGuidance}\n${lengthInstruction}\n${glossaryInstruction}\n` +
       "Return strict valid JSON ONLY with keys: 'summary_text' (string), 'key_points' (array of strings), 'glossary' (array of objects).",
     `TASK_TYPE: SUMMARIZE\nSOURCE_LANGUAGE: ${sourceLanguage}\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\nINCLUDE_GLOSSARY: ${includeGlossary}\nLECTURE_CONTENT:\n${workingText}`,
+    SUMMARY_JSON_SCHEMA,
   );
 
   totalPromptTokens += finalRes.promptTokens;
   totalCompletionTokens += finalRes.completionTokens;
+
+  if (
+    finalRes.provider === 'gemini' &&
+    (targetLanguage === 'Tamil' || targetLanguage === 'Sinhala') &&
+    !matchesTargetLanguageScript(String(finalRes.data.summary_text || ''), targetLanguage)
+  ) {
+    const initialPoints = Array.isArray(finalRes.data.key_points)
+      ? finalRes.data.key_points.map((p) => String(p).trim()).filter(Boolean)
+      : [];
+    const retryRes = await translateSummaryToLanguage({
+      summaryText: String(finalRes.data.summary_text || ''),
+      keyPoints: initialPoints,
+      targetLanguage,
+      summaryLength,
+    });
+    totalPromptTokens += retryRes.promptTokens;
+    totalCompletionTokens += retryRes.completionTokens;
+    if (matchesTargetLanguageScript(String(retryRes.data.summary_text || ''), targetLanguage)) {
+      finalRes = {
+        ...finalRes,
+        data: {
+          ...finalRes.data,
+          summary_text: retryRes.data.summary_text,
+          key_points: retryRes.data.key_points,
+        },
+      };
+    }
+  }
 
   const cleanedData: Record<string, unknown> = { ...finalRes.data };
   let rawPoints = Array.isArray(cleanedData.key_points)
@@ -330,7 +394,7 @@ export async function translateSummaryToLanguage(params: {
     `TASK_TYPE: TRANSLATE_SUMMARY\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\n` +
     `LECTURE_CONTENT:\nSummary:\n${summaryText}\n\nKey points:\n${joinedPoints}${sourceBlock}`;
 
-  return generateJson(systemPrompt, userPrompt);
+  return generateJson(systemPrompt, userPrompt, TRANSLATE_JSON_SCHEMA);
 }
 
 export async function translateSinhalaMessageForStudent(sinhalaMessage: string): Promise<LLMResult> {

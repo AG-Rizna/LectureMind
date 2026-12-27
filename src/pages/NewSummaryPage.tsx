@@ -480,7 +480,9 @@ export default function NewSummaryPage() {
                   htmlFor="lecture-text"
                   className="block text-xs font-semibold text-[#082F49]"
                 >
-                  {selectedFile ? 'Extracted lecture text preview' : 'Or paste lecture text'}
+                  {selectedFile
+                    ? 'Extracted lecture text preview (original language)'
+                    : 'Or paste lecture text (any language)'}
                 </label>
                 {lectureText.length > 0 && (
                   <span className="text-[11px] font-medium text-[#0284C7]">
@@ -511,37 +513,58 @@ export default function NewSummaryPage() {
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-[#0E7490] mb-2">Summary language</p>
-            <div className="flex flex-wrap gap-2">
-              {['Tamil', 'Sinhala', 'Simple English'].map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => setSummaryLanguage(lang)}
-                  className={pillBtn(summaryLanguage === lang)}
-                >
-                  {lang}
-                </button>
-              ))}
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <p className="text-xs font-semibold text-[#0E7490]">Summary language</p>
+              <span
+                data-testid="selected-summary-language"
+                className="text-[11px] font-semibold text-[#0284C7]"
+              >
+                Selected: {summaryLanguage}
+              </span>
             </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Summary language">
+              {['Tamil', 'Sinhala', 'Simple English'].map((lang) => {
+                const isActive = summaryLanguage === lang;
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setSummaryLanguage(lang)}
+                    className={pillBtn(isActive)}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[11px] text-[#0E7490] leading-relaxed">
+              The generated summary will be written in{' '}
+              <strong className="font-semibold text-[#082F49]">{summaryLanguage}</strong>. Your
+              extracted text preview on the left stays in the original document language.
+            </p>
           </div>
 
           <div>
             <p className="text-xs font-semibold text-[#0E7490] mb-2">Summary length</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Summary length">
               {[
                 { value: 'Short', label: 'Short · 5 key points' },
                 { value: 'Detailed', label: 'Detailed · Topic-wise' },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setSummaryLength(opt.value)}
-                  className={pillBtn(summaryLength === opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              ].map((opt) => {
+                const isActive = summaryLength === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setSummaryLength(opt.value)}
+                    className={pillBtn(isActive)}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -589,7 +612,11 @@ export default function NewSummaryPage() {
             ) : (
               <Sparkles className="w-4 h-4" />
             )}
-            <span>{generating ? 'Generating summary...' : 'Generate summary'}</span>
+            <span>
+              {generating
+                ? `Generating ${summaryLanguage} summary...`
+                : `Generate ${summaryLanguage} summary`}
+            </span>
           </button>
         </div>
       </form>

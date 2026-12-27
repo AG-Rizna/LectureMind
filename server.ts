@@ -28,6 +28,7 @@ import {
   detectSourceLanguage,
   estimateProcessingCost,
   isUniversityEmail,
+  matchesTargetLanguageScript,
 } from './server/lectureLogic.ts';
 import { db } from './src/db/index.ts';
 import {
@@ -545,7 +546,11 @@ export function createApp() {
           const hit = cachedMatches[0];
           const isStaleDemo =
             hit.version.modelUsed === 'demo-offline-v1' && activeProvider !== 'demo';
-          if (!isStaleDemo) {
+          const isWrongScript =
+            activeProvider !== 'demo' &&
+            (summaryLanguage === 'Tamil' || summaryLanguage === 'Sinhala') &&
+            !matchesTargetLanguageScript(hit.version.summaryText, summaryLanguage);
+          if (!isStaleDemo && !isWrongScript) {
             res.status(201).json(await serializeSummaryDetail(hit.lecture, hit.summary, summaryLanguage));
             return;
           }
@@ -692,8 +697,13 @@ export function createApp() {
 
         const isStaleDemo =
           existing && existing.modelUsed === 'demo-offline-v1' && activeProvider !== 'demo';
+        const isWrongScript =
+          existing &&
+          activeProvider !== 'demo' &&
+          (targetLanguage === 'Tamil' || targetLanguage === 'Sinhala') &&
+          !matchesTargetLanguageScript(existing.summaryText, targetLanguage);
 
-        if (existing && !isStaleDemo) {
+        if (existing && !isStaleDemo && !isWrongScript) {
           res.json({
             language: existing.language,
             summary_text: existing.summaryText,
