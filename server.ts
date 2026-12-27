@@ -1567,6 +1567,28 @@ export function createApp() {
       res.status(err.statusCode).json({ error: err.title, detail: err.message });
       return;
     }
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(413).json({
+          error: 'File too large',
+          detail: 'The uploaded file exceeds the allowed size limit. Please upload a smaller file or paste the lecture text directly.',
+        });
+        return;
+      }
+      res.status(400).json({
+        error: 'Upload error',
+        detail: err.message || 'Could not process the uploaded file.',
+      });
+      return;
+    }
+    const errWithType = err as { type?: string; status?: number };
+    if (errWithType?.type === 'entity.too.large' || errWithType?.status === 413) {
+      res.status(413).json({
+        error: 'Request too large',
+        detail: 'The submitted lecture content is too large. Please try a shorter section.',
+      });
+      return;
+    }
     console.error('Unhandled API error:', err);
     const pgCode = getPgErrorCode(err);
     if (pgCode) {

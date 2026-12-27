@@ -1276,6 +1276,15 @@ var init_lectureLogic = __esm({
 
 // server/aiService.ts
 import { GoogleGenAI } from "@google/genai";
+function groupChunksToMax(chunks, maxGroups = MAX_PARALLEL_CHUNKS) {
+  if (chunks.length <= maxGroups) return chunks;
+  const groups = [];
+  const perGroup = Math.ceil(chunks.length / maxGroups);
+  for (let i = 0; i < chunks.length; i += perGroup) {
+    groups.push(chunks.slice(i, i + perGroup).join("\n\n"));
+  }
+  return groups;
+}
 function getActiveGeminiKey() {
   const key = (process.env.GEMINI_API_KEY || "").trim();
   if (!key || key === "MY_GEMINI_API_KEY") return "";
@@ -1331,15 +1340,23 @@ function parseJsonResponse(rawText) {
     );
   }
 }
-async function generateJson(systemPrompt, userPrompt, schema) {
+async function generateJson(systemPrompt, userPrompt, schema, deadlineMs) {
   const { provider, model } = getActiveProviderInfo();
   if (provider === "demo") {
     return demoGenerateJson(userPrompt);
   }
   const ai = getAiClient();
-  const maxRetries = 3;
+  const isVercel = Boolean("1");
+  const maxRetries = isVercel ? 2 : 3;
   let lastError = null;
   for (let attempt = 0; attempt < maxRetries; attempt++) {
+    if (deadlineMs && Date.now() >= deadlineMs) {
+      throw new ServiceError(
+        504,
+        "AI request timed out",
+        "Processing this long lecture took too long. Please try summarizing a shorter section."
+      );
+    }
     try {
       const interaction = await ai.interactions.create({
         model,
@@ -1382,8 +1399,10 @@ async function generateJson(systemPrompt, userPrompt, schema) {
       }
       if (status === 429) {
         const isDailyQuota = /per day|daily|quota/i.test(message);
-        if (!isDailyQuota && attempt < maxRetries - 1) {
-          await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
+        const waitMs2 = (isVercel ? 800 : 1500) * 2 ** attempt;
+        const hasBudget2 = !deadlineMs || Date.now() + waitMs2 + 5e3 < deadlineMs;
+        if (!isDailyQuota && attempt < maxRetries - 1 && hasBudget2) {
+          await new Promise((r) => setTimeout(r, waitMs2));
           continue;
         }
         throw new ServiceError(
@@ -1392,8 +1411,10 @@ async function generateJson(systemPrompt, userPrompt, schema) {
           isDailyQuota ? "Daily Gemini API quota reached for this key. Please retry after quota resets or use a key with higher quota." : "Gemini rate limit reached. Please try again shortly."
         );
       }
-      if (status >= 500 && attempt < maxRetries - 1) {
-        await new Promise((r) => setTimeout(r, 1e3 * 2 ** attempt));
+      const waitMs = (isVercel ? 600 : 1e3) * 2 ** attempt;
+      const hasBudget = !deadlineMs || Date.now() + waitMs + 5e3 < deadlineMs;
+      if (status >= 500 && attempt < maxRetries - 1 && hasBudget) {
+        await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
       throw new ServiceError(
@@ -1420,21 +1441,30 @@ function languageStyleGuidance(targetLanguage) {
 }
 async function generateStructuredSummary(params) {
   const { lectureText, sourceLanguage, targetLanguage, summaryLength, includeGlossary } = params;
-  const chunks = chunkText(lectureText);
+  const rawChunks = chunkText(lectureText);
+  const chunks = groupChunksToMax(rawChunks, MAX_PARALLEL_CHUNKS);
+  const deadlineMs = "1" ? Date.now() + 5e4 : void 0;
   let totalPromptTokens = 0;
   let totalCompletionTokens = 0;
   let workingText = lectureText;
   if (chunks.length > 1) {
-    const intermediateNotes = [];
-    for (let idx = 0; idx < chunks.length; idx++) {
-      const res = await generateJson(
-        "You are a precise academic lecture analyzer. Read ONLY the provided lecture chunk and extract its actual content without inventing or adding any outside facts. Identify all main topics, subtopics, definitions, formulas/equations, classifications/types, comparisons, and concrete examples present in this chunk. Ignore cover-slide metadata. Return valid JSON only with keys: topics (array of strings), chunk_summary (string), key_points (array of strings), formulas_and_examples (array of strings).",
-        `TASK_TYPE: CHUNK_EXTRACT
+    const chunkResults = await Promise.all(
+      chunks.map(
+        (chunk, idx) => generateJson(
+          "You are a precise academic lecture analyzer. Read ONLY the provided lecture chunk and extract its actual content without inventing or adding any outside facts. Identify all main topics, subtopics, definitions, formulas/equations, classifications/types, comparisons, and concrete examples present in this chunk. Ignore cover-slide metadata. Return valid JSON only with keys: topics (array of strings), chunk_summary (string), key_points (array of strings), formulas_and_examples (array of strings).",
+          `TASK_TYPE: CHUNK_EXTRACT
 SOURCE_LANGUAGE: ${sourceLanguage}
 CHUNK_INDEX: ${idx + 1}/${chunks.length}
 LECTURE_CONTENT:
-${chunks[idx]}`
-      );
+${chunk}`,
+          CHUNK_EXTRACT_JSON_SCHEMA,
+          deadlineMs
+        )
+      )
+    );
+    const intermediateNotes = [];
+    for (let idx = 0; idx < chunkResults.length; idx++) {
+      const res = chunkResults[idx];
       totalPromptTokens += res.promptTokens;
       totalCompletionTokens += res.completionTokens;
       const chunkTopics = Array.isArray(res.data.topics) ? res.data.topics.map(String).filter(Boolean) : [];
@@ -1467,11 +1497,12 @@ SUMMARY_LENGTH: ${summaryLength}
 INCLUDE_GLOSSARY: ${includeGlossary}
 LECTURE_CONTENT:
 ${workingText}`,
-    SUMMARY_JSON_SCHEMA
+    SUMMARY_JSON_SCHEMA,
+    deadlineMs
   );
   totalPromptTokens += finalRes.promptTokens;
   totalCompletionTokens += finalRes.completionTokens;
-  if (finalRes.provider === "gemini" && (targetLanguage === "Tamil" || targetLanguage === "Sinhala") && !matchesTargetLanguageScript(String(finalRes.data.summary_text || ""), targetLanguage)) {
+  if (finalRes.provider === "gemini" && (targetLanguage === "Tamil" || targetLanguage === "Sinhala") && !matchesTargetLanguageScript(String(finalRes.data.summary_text || ""), targetLanguage) && (!deadlineMs || Date.now() + 8e3 < deadlineMs)) {
     const initialPoints = Array.isArray(finalRes.data.key_points) ? finalRes.data.key_points.map((p) => String(p).trim()).filter(Boolean) : [];
     const retryRes = await translateSummaryToLanguage({
       summaryText: String(finalRes.data.summary_text || ""),
@@ -1617,7 +1648,7 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
     };
   }
 }
-var SUMMARY_JSON_SCHEMA, TRANSLATE_JSON_SCHEMA, ServiceError, cachedAi, cachedAudioAi;
+var SUMMARY_JSON_SCHEMA, TRANSLATE_JSON_SCHEMA, CHUNK_EXTRACT_JSON_SCHEMA, MAX_PARALLEL_CHUNKS, ServiceError, cachedAi, cachedAudioAi;
 var init_aiService = __esm({
   "server/aiService.ts"() {
     init_glossaryKb();
@@ -1651,6 +1682,17 @@ var init_aiService = __esm({
       },
       required: ["summary_text", "key_points"]
     };
+    CHUNK_EXTRACT_JSON_SCHEMA = {
+      type: "object",
+      properties: {
+        topics: { type: "array", items: { type: "string" } },
+        chunk_summary: { type: "string" },
+        key_points: { type: "array", items: { type: "string" } },
+        formulas_and_examples: { type: "array", items: { type: "string" } }
+      },
+      required: ["topics", "chunk_summary", "key_points", "formulas_and_examples"]
+    };
+    MAX_PARALLEL_CHUNKS = 4;
     ServiceError = class extends Error {
       constructor(statusCode, title, message) {
         super(message);
@@ -1842,9 +1884,15 @@ async function extractLectureFile(file) {
   try {
     const { extractText, getDocumentProxy } = await import("unpdf");
     const pdf = await getDocumentProxy(new Uint8Array(rawBytes));
-    const result = await extractText(pdf, { mergePages: false });
-    pageCount = result.totalPages || 0;
-    perPageTexts = Array.isArray(result.text) ? result.text : [String(result.text || "")];
+    try {
+      const result = await extractText(pdf, { mergePages: false });
+      pageCount = result.totalPages || 0;
+      perPageTexts = Array.isArray(result.text) ? result.text : [String(result.text || "")];
+    } finally {
+      if (typeof pdf.destroy === "function") {
+        await pdf.destroy().catch(() => void 0);
+      }
+    }
   } catch (err) {
     throw new ServiceError(
       400,
@@ -3380,6 +3428,28 @@ function createApp() {
   app.use("/api", (err, _req, res, _next) => {
     if (err instanceof ServiceError) {
       res.status(err.statusCode).json({ error: err.title, detail: err.message });
+      return;
+    }
+    if (err instanceof multer.MulterError) {
+      if (err.code === "LIMIT_FILE_SIZE") {
+        res.status(413).json({
+          error: "File too large",
+          detail: "The uploaded file exceeds the allowed size limit. Please upload a smaller file or paste the lecture text directly."
+        });
+        return;
+      }
+      res.status(400).json({
+        error: "Upload error",
+        detail: err.message || "Could not process the uploaded file."
+      });
+      return;
+    }
+    const errWithType = err;
+    if (errWithType?.type === "entity.too.large" || errWithType?.status === 413) {
+      res.status(413).json({
+        error: "Request too large",
+        detail: "The submitted lecture content is too large. Please try a shorter section."
+      });
       return;
     }
     console.error("Unhandled API error:", err);

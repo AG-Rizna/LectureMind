@@ -250,9 +250,16 @@ export async function extractLectureFile(file: {
   try {
     const { extractText, getDocumentProxy } = await import('unpdf');
     const pdf = await getDocumentProxy(new Uint8Array(rawBytes));
-    const result = await extractText(pdf, { mergePages: false });
-    pageCount = result.totalPages || 0;
-    perPageTexts = Array.isArray(result.text) ? result.text : [String(result.text || '')];
+    try {
+      const result = await extractText(pdf, { mergePages: false });
+      pageCount = result.totalPages || 0;
+      perPageTexts = Array.isArray(result.text) ? result.text : [String(result.text || '')];
+    } finally {
+      const destroyFn = (pdf as unknown as { destroy?: () => Promise<void> }).destroy;
+      if (typeof destroyFn === 'function') {
+        await destroyFn.call(pdf).catch(() => undefined);
+      }
+    }
   } catch (err) {
     throw new ServiceError(
       400,

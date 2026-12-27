@@ -14,6 +14,10 @@ import api, { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import DisclaimerBanner from '../components/DisclaimerBanner';
 import Toast, { type ToastMessage } from '../components/Toast';
+import { extractLectureFileInBrowser } from '../utils/clientDocumentExtractor';
+
+const SERVERLESS_SAFE_UPLOAD_BYTES = 4 * 1024 * 1024;
+const MAX_LECTURE_CHARS = 150000;
 
 interface EstimateResult {
   estimated_chunks: number;
@@ -114,7 +118,7 @@ export default function NewSummaryPage() {
     }, 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [summaryLength, includeGlossary]);
+  }, [lectureText, summaryLength, includeGlossary]);
 
   const handleAudioSelect = async (file?: File) => {
     if (!file) return;
@@ -128,6 +132,15 @@ export default function NewSummaryPage() {
     }
     if (file.size > 50 * 1024 * 1024) {
       setError('Audio file exceeds the 50 MB limit.');
+      return;
+    }
+    const isHostedDeployment =
+      typeof window !== 'undefined' &&
+      /\.vercel\.app$/i.test(window.location.hostname);
+    if (isHostedDeployment && file.size > SERVERLESS_SAFE_UPLOAD_BYTES) {
+      setError(
+        'Audio files over 4 MB exceed the hosting upload limit on Vercel. Please upload a shorter/compressed audio clip (under 4 MB) or upload a PDF, DOCX, or TXT file instead.',
+      );
       return;
     }
 
@@ -182,20 +195,71 @@ export default function NewSummaryPage() {
       return;
     }
 
-    const formData = new FormData();
-    formData.append('file', file);
     setExtracting(true);
-    setUploadProgress(0);
+    setUploadProgress(10);
     try {
-      const { data } = await api.post('/lectures/extract', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 180000,
-        onUploadProgress: (evt) => {
-          if (evt.total) {
-            setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+      let data: {
+        filename: string;
+        file_size_bytes: number;
+        page_count: number;
+        ocr_pages_used?: number;
+        is_low_text?: boolean;
+        warning?: string | null;
+        extracted_text: string;
+        suggested_title?: string;
+      };
+
+      if (ext === 'pdf' || ext === 'docx' || ext === 'txt') {
+        try {
+          data = await extractLectureFileInBrowser(file, setUploadProgress);
+        } catch (browserErr) {
+          const msg = browserErr instanceof Error ? browserErr.message : String(browserErr);
+          const isUserContentError =
+            /empty|no readable text|no extractable|scanned images|zero pages|does not match a valid/i.test(
+              msg,
+            );
+          if (isUserContentError || file.size > SERVERLESS_SAFE_UPLOAD_BYTES) {
+            throw new Error(
+              isUserContentError
+                ? msg
+                : `Could not read this large file in your browser (${msg}). Please try a smaller file, export as text/DOCX, or paste the lecture text below.`,
+            );
           }
-        },
-      });
+          // Small file fallback to server extraction
+          const formData = new FormData();
+          formData.append('file', file);
+          const res = await api.post('/lectures/extract', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            timeout: 180000,
+            onUploadProgress: (evt) => {
+              if (evt.total) {
+                setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+              }
+            },
+          });
+          data = res.data;
+        }
+      } else {
+        if (file.size > SERVERLESS_SAFE_UPLOAD_BYTES) {
+          setError(
+            'Legacy .doc files over 4 MB cannot be uploaded to the server. Please save the file as .docx or .pdf and try again.',
+          );
+          return;
+        }
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await api.post('/lectures/extract', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: 180000,
+          onUploadProgress: (evt) => {
+            if (evt.total) {
+              setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+            }
+          },
+        });
+        data = res.data;
+      }
+
       setSelectedFile({
         name: data.filename,
         size: data.file_size_bytes,
@@ -207,20 +271,27 @@ export default function NewSummaryPage() {
       if (!title.trim() && data.suggested_title) {
         setTitle(data.suggested_title);
       }
-      if (data.is_low_text && data.warning) {
+      if (data.extracted_text.length > MAX_LECTURE_CHARS) {
+        setExtractWarning(
+          `This document is very long (${data.extracted_text.length.toLocaleString()} characters). Summaries support up to ${MAX_LECTURE_CHARS.toLocaleString()} characters per request — please trim the text below to the chapters you want to summarize.`,
+        );
+        setLowTextBaseline('');
+      } else if (data.is_low_text && data.warning) {
         setExtractWarning(data.warning);
         setLowTextBaseline(data.extracted_text || '');
       } else {
         setExtractWarning('');
         setLowTextBaseline('');
         const ocrNote =
-          data.ocr_pages_used > 0 ? ` (OCR applied on ${data.ocr_pages_used} slide/page)` : '';
+          (data.ocr_pages_used || 0) > 0
+            ? ` (OCR applied on ${data.ocr_pages_used} slide/page)`
+            : '';
         setToast({
           type: 'success',
           message: `Lecture text extracted${ocrNote}. Review below before generating.`,
         });
       }
-      await runCostEstimate(data.extracted_text);
+      await runCostEstimate(data.extracted_text.slice(0, MAX_LECTURE_CHARS));
     } catch (err) {
       setExtractWarning('');
       setLowTextBaseline('');
@@ -257,7 +328,17 @@ export default function NewSummaryPage() {
       );
       return;
     }
-    if (extractWarning && (content === lowTextBaseline.trim() || wordCount < 35)) {
+    if (content.length > MAX_LECTURE_CHARS) {
+      setError(
+        `This lecture is too long for a single summary (${content.length.toLocaleString()} characters). Please trim it to under ${MAX_LECTURE_CHARS.toLocaleString()} characters (for example, one or two chapters at a time).`,
+      );
+      return;
+    }
+    if (
+      extractWarning &&
+      lowTextBaseline &&
+      (content === lowTextBaseline.trim() || wordCount < 35)
+    ) {
       setError(
         'Too little lecture text was extracted from this PDF (it may be scanned or image-based slides). Please paste the lecture text below or upload a text-based PDF/notes before generating.',
       );

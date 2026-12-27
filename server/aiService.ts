@@ -40,6 +40,29 @@ const TRANSLATE_JSON_SCHEMA = {
   required: ['summary_text', 'key_points'],
 };
 
+const CHUNK_EXTRACT_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    topics: { type: 'array', items: { type: 'string' } },
+    chunk_summary: { type: 'string' },
+    key_points: { type: 'array', items: { type: 'string' } },
+    formulas_and_examples: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['topics', 'chunk_summary', 'key_points', 'formulas_and_examples'],
+};
+
+const MAX_PARALLEL_CHUNKS = 4;
+
+function groupChunksToMax(chunks: string[], maxGroups = MAX_PARALLEL_CHUNKS): string[] {
+  if (chunks.length <= maxGroups) return chunks;
+  const groups: string[] = [];
+  const perGroup = Math.ceil(chunks.length / maxGroups);
+  for (let i = 0; i < chunks.length; i += perGroup) {
+    groups.push(chunks.slice(i, i + perGroup).join('\n\n'));
+  }
+  return groups;
+}
+
 export class ServiceError extends Error {
   statusCode: number;
   title: string;
@@ -119,6 +142,7 @@ async function generateJson(
   systemPrompt: string,
   userPrompt: string,
   schema?: Record<string, unknown>,
+  deadlineMs?: number,
 ): Promise<LLMResult> {
   const { provider, model } = getActiveProviderInfo();
   if (provider === 'demo') {
@@ -126,10 +150,18 @@ async function generateJson(
   }
 
   const ai = getAiClient();
-  const maxRetries = 3;
+  const isVercel = Boolean(process.env.VERCEL);
+  const maxRetries = isVercel ? 2 : 3;
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
+    if (deadlineMs && Date.now() >= deadlineMs) {
+      throw new ServiceError(
+        504,
+        'AI request timed out',
+        'Processing this long lecture took too long. Please try summarizing a shorter section.',
+      );
+    }
     try {
       const interaction = await ai.interactions.create({
         model,
@@ -180,8 +212,10 @@ async function generateJson(
       }
       if (status === 429) {
         const isDailyQuota = /per day|daily|quota/i.test(message);
-        if (!isDailyQuota && attempt < maxRetries - 1) {
-          await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
+        const waitMs = (isVercel ? 800 : 1500) * 2 ** attempt;
+        const hasBudget = !deadlineMs || Date.now() + waitMs + 5000 < deadlineMs;
+        if (!isDailyQuota && attempt < maxRetries - 1 && hasBudget) {
+          await new Promise((r) => setTimeout(r, waitMs));
           continue;
         }
         throw new ServiceError(
@@ -192,8 +226,10 @@ async function generateJson(
             : 'Gemini rate limit reached. Please try again shortly.',
         );
       }
-      if (status >= 500 && attempt < maxRetries - 1) {
-        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      const waitMs = (isVercel ? 600 : 1000) * 2 ** attempt;
+      const hasBudget = !deadlineMs || Date.now() + waitMs + 5000 < deadlineMs;
+      if (status >= 500 && attempt < maxRetries - 1 && hasBudget) {
+        await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
       throw new ServiceError(
@@ -245,22 +281,32 @@ export async function generateStructuredSummary(params: {
   includeGlossary: boolean;
 }) {
   const { lectureText, sourceLanguage, targetLanguage, summaryLength, includeGlossary } = params;
-  const chunks = chunkText(lectureText);
+  const rawChunks = chunkText(lectureText);
+  const chunks = groupChunksToMax(rawChunks, MAX_PARALLEL_CHUNKS);
+  const deadlineMs = process.env.VERCEL ? Date.now() + 50_000 : undefined;
   let totalPromptTokens = 0;
   let totalCompletionTokens = 0;
   let workingText = lectureText;
 
   if (chunks.length > 1) {
+    const chunkResults = await Promise.all(
+      chunks.map((chunk, idx) =>
+        generateJson(
+          'You are a precise academic lecture analyzer. Read ONLY the provided lecture chunk and extract ' +
+            'its actual content without inventing or adding any outside facts. Identify all main topics, ' +
+            'subtopics, definitions, formulas/equations, classifications/types, comparisons, and concrete ' +
+            'examples present in this chunk. Ignore cover-slide metadata. Return valid JSON only with keys: ' +
+            'topics (array of strings), chunk_summary (string), key_points (array of strings), formulas_and_examples (array of strings).',
+          `TASK_TYPE: CHUNK_EXTRACT\nSOURCE_LANGUAGE: ${sourceLanguage}\nCHUNK_INDEX: ${idx + 1}/${chunks.length}\nLECTURE_CONTENT:\n${chunk}`,
+          CHUNK_EXTRACT_JSON_SCHEMA,
+          deadlineMs,
+        ),
+      ),
+    );
+
     const intermediateNotes: string[] = [];
-    for (let idx = 0; idx < chunks.length; idx++) {
-      const res = await generateJson(
-        'You are a precise academic lecture analyzer. Read ONLY the provided lecture chunk and extract ' +
-          'its actual content without inventing or adding any outside facts. Identify all main topics, ' +
-          'subtopics, definitions, formulas/equations, classifications/types, comparisons, and concrete ' +
-          'examples present in this chunk. Ignore cover-slide metadata. Return valid JSON only with keys: ' +
-          'topics (array of strings), chunk_summary (string), key_points (array of strings), formulas_and_examples (array of strings).',
-        `TASK_TYPE: CHUNK_EXTRACT\nSOURCE_LANGUAGE: ${sourceLanguage}\nCHUNK_INDEX: ${idx + 1}/${chunks.length}\nLECTURE_CONTENT:\n${chunks[idx]}`,
-      );
+    for (let idx = 0; idx < chunkResults.length; idx++) {
+      const res = chunkResults[idx];
       totalPromptTokens += res.promptTokens;
       totalCompletionTokens += res.completionTokens;
       const chunkTopics = Array.isArray(res.data.topics)
@@ -306,6 +352,7 @@ export async function generateStructuredSummary(params: {
       "Return strict valid JSON ONLY with keys: 'summary_text' (string), 'key_points' (array of strings), 'glossary' (array of objects).",
     `TASK_TYPE: SUMMARIZE\nSOURCE_LANGUAGE: ${sourceLanguage}\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\nINCLUDE_GLOSSARY: ${includeGlossary}\nLECTURE_CONTENT:\n${workingText}`,
     SUMMARY_JSON_SCHEMA,
+    deadlineMs,
   );
 
   totalPromptTokens += finalRes.promptTokens;
@@ -314,7 +361,8 @@ export async function generateStructuredSummary(params: {
   if (
     finalRes.provider === 'gemini' &&
     (targetLanguage === 'Tamil' || targetLanguage === 'Sinhala') &&
-    !matchesTargetLanguageScript(String(finalRes.data.summary_text || ''), targetLanguage)
+    !matchesTargetLanguageScript(String(finalRes.data.summary_text || ''), targetLanguage) &&
+    (!deadlineMs || Date.now() + 8000 < deadlineMs)
   ) {
     const initialPoints = Array.isArray(finalRes.data.key_points)
       ? finalRes.data.key_points.map((p) => String(p).trim()).filter(Boolean)
