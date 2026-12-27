@@ -9,18 +9,11 @@ import {
   type SanitizedQuickRevision,
 } from './lectureLogic.ts';
 
-const SUMMARY_CORE_JSON_SCHEMA = {
+const SUMMARY_JSON_SCHEMA = {
   type: 'object',
   properties: {
     summary_text: { type: 'string' },
     key_points: { type: 'array', items: { type: 'string' } },
-  },
-  required: ['summary_text', 'key_points'],
-};
-
-const GLOSSARY_JSON_SCHEMA = {
-  type: 'object',
-  properties: {
     glossary: {
       type: 'array',
       items: {
@@ -35,8 +28,11 @@ const GLOSSARY_JSON_SCHEMA = {
       },
     },
   },
-  required: ['glossary'],
+  required: ['summary_text', 'key_points', 'glossary'],
 };
+
+const PRIMARY_GEMINI_MODEL = 'gemini-helium';
+const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const TRANSLATE_JSON_SCHEMA = {
   type: 'object',
@@ -93,7 +89,7 @@ export function getActiveProviderInfo(): { provider: string; model: string } {
   if (requested === 'demo' || !key) {
     return { provider: 'demo', model: 'demo-offline-v1' };
   }
-  return { provider: 'gemini', model: 'gemini-helium' };
+  return { provider: 'gemini', model: PRIMARY_GEMINI_MODEL };
 }
 
 let cachedAi: GoogleGenAI | null = null;
@@ -159,110 +155,127 @@ async function generateJson(
 
   const ai = getAiClient();
   const isVercel = Boolean(process.env.VERCEL);
-  const maxRetries = isVercel ? 2 : 3;
+  const candidateModels =
+    model === PRIMARY_GEMINI_MODEL ? [PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL] : [model];
   let lastError: unknown = null;
 
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    const remainingMs = deadlineMs ? deadlineMs - Date.now() : 90_000;
-    if (remainingMs < 3_000) {
-      throw new ServiceError(
-        504,
-        'AI request timed out',
-        'Processing this long lecture took too long. Please try summarizing a shorter section or use Short mode.',
-      );
-    }
-    const perCallTimeoutMs = Math.max(5_000, Math.min(remainingMs - 1_000, isVercel ? 42_000 : 90_000));
-    try {
-      const interaction = await ai.interactions.create(
-        {
-          model,
-          input: userPrompt,
-          system_instruction: systemPrompt,
-          generation_config: {
-            thinking_level: 'minimal',
-            max_output_tokens: maxOutputTokens,
-          },
-          store: false,
-          response_format: schema
-            ? ({
-                type: 'text',
-                mime_type: 'application/json',
-                schema,
-              } as never)
-            : ({ type: 'text', mime_type: 'application/json' } as never),
-        },
-        {
-          timeout: perCallTimeoutMs,
-          maxRetries: 0,
-        },
-      );
+  for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
+    const activeModel = candidateModels[mIdx];
+    const hasFallbackModel = mIdx < candidateModels.length - 1;
+    const maxRetries = isVercel ? 2 : 2;
 
-      const text = interaction.output_text ?? '';
-      const data = parseJsonResponse(text);
-      const usage = (interaction as unknown as { usage?: Record<string, number> }).usage;
-      const promptTokens = Number(
-        usage?.total_input_tokens ?? usage?.input_tokens ?? Math.max(50, Math.floor(userPrompt.length / 4)),
-      );
-      const completionTokens = Number(
-        usage?.total_output_tokens ?? usage?.output_tokens ?? Math.max(50, Math.floor(text.length / 4)),
-      );
-
-      return {
-        data,
-        promptTokens,
-        completionTokens,
-        modelUsed: model,
-        provider: 'gemini',
-      };
-    } catch (err) {
-      lastError = err;
-      const message = err instanceof Error ? err.message : String(err);
-      const status =
-        typeof (err as { status?: unknown })?.status === 'number'
-          ? ((err as { status: number }).status)
-          : 500;
-
-      if (status === 400 || status === 401 || status === 403) {
-        throw new ServiceError(
-          502,
-          'AI provider authentication or configuration error',
-          `Gemini API error: ${message}. Check your GEMINI_API_KEY in Settings > Secrets.`,
-        );
-      }
-      if (status === 429) {
-        const isDailyQuota = /per day|daily|quota/i.test(message);
-        const waitMs = (isVercel ? 800 : 1500) * 2 ** attempt;
-        const hasBudget = !deadlineMs || Date.now() + waitMs + 5000 < deadlineMs;
-        if (!isDailyQuota && attempt < maxRetries - 1 && hasBudget) {
-          await new Promise((r) => setTimeout(r, waitMs));
-          continue;
-        }
-        throw new ServiceError(
-          429,
-          'AI API rate limit reached',
-          isDailyQuota
-            ? 'Daily Gemini API quota reached for this key. Please retry after quota resets or use a key with higher quota.'
-            : 'Gemini rate limit reached. Please try again shortly.',
-        );
-      }
-      const waitMs = (isVercel ? 600 : 1000) * 2 ** attempt;
-      const hasBudget = !deadlineMs || Date.now() + waitMs + 5000 < deadlineMs;
-      if (status >= 500 && attempt < maxRetries - 1 && hasBudget) {
-        await new Promise((r) => setTimeout(r, waitMs));
-        continue;
-      }
-      if (/timed? ?out|abort/i.test(message)) {
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      const remainingMs = deadlineMs ? deadlineMs - Date.now() : 90_000;
+      if (remainingMs < 3_000) {
         throw new ServiceError(
           504,
           'AI request timed out',
-          'Generating this detailed summary took too long on the server. Please try Short mode or split the lecture into smaller sections.',
+          'Processing this long lecture took too long. Please try summarizing a shorter section or use Short mode.',
         );
       }
-      throw new ServiceError(
-        502,
-        'AI generation failed',
-        `Could not generate response from Gemini API: ${message}`,
+      const perCallTimeoutMs = Math.max(
+        5_000,
+        Math.min(remainingMs - 1_000, isVercel ? 42_000 : 90_000),
       );
+      try {
+        const interaction = await ai.interactions.create(
+          {
+            model: activeModel,
+            input: userPrompt,
+            system_instruction: systemPrompt,
+            generation_config: {
+              thinking_level: 'minimal',
+              max_output_tokens: maxOutputTokens,
+            },
+            store: false,
+            response_format: schema
+              ? ({
+                  type: 'text',
+                  mime_type: 'application/json',
+                  schema,
+                } as never)
+              : ({ type: 'text', mime_type: 'application/json' } as never),
+          },
+          {
+            timeout: perCallTimeoutMs,
+            maxRetries: 0,
+          },
+        );
+
+        const text = interaction.output_text ?? '';
+        const data = parseJsonResponse(text);
+        const usage = (interaction as unknown as { usage?: Record<string, number> }).usage;
+        const promptTokens = Number(
+          usage?.total_input_tokens ?? usage?.input_tokens ?? Math.max(50, Math.floor(userPrompt.length / 4)),
+        );
+        const completionTokens = Number(
+          usage?.total_output_tokens ?? usage?.output_tokens ?? Math.max(50, Math.floor(text.length / 4)),
+        );
+
+        return {
+          data,
+          promptTokens,
+          completionTokens,
+          modelUsed: activeModel,
+          provider: 'gemini',
+        };
+      } catch (err) {
+        lastError = err;
+        const message = err instanceof Error ? err.message : String(err);
+        const status =
+          typeof (err as { status?: unknown })?.status === 'number'
+            ? ((err as { status: number }).status)
+            : 500;
+
+        if (status === 400 || status === 401 || status === 403) {
+          throw new ServiceError(
+            502,
+            'AI provider authentication or configuration error',
+            `Gemini API error: ${message}. Check your GEMINI_API_KEY in Settings > Secrets.`,
+          );
+        }
+        if (status === 429) {
+          // Immediately fall back to gemini-3.5-flash-lite if primary model hit quota/rate limit
+          if (hasFallbackModel) {
+            break;
+          }
+          const isDailyQuota = /per day|daily|quota/i.test(message);
+          const waitMs = (isVercel ? 800 : 1500) * 2 ** attempt;
+          const hasBudget = !deadlineMs || Date.now() + waitMs + 5000 < deadlineMs;
+          if (!isDailyQuota && attempt < maxRetries - 1 && hasBudget) {
+            await new Promise((r) => setTimeout(r, waitMs));
+            continue;
+          }
+          throw new ServiceError(
+            429,
+            'AI API rate limit reached',
+            isDailyQuota
+              ? 'Daily Gemini API quota reached for this key. Please retry after quota resets or use a key with higher quota.'
+              : 'Gemini rate limit reached. Please try again shortly.',
+          );
+        }
+        const waitMs = (isVercel ? 600 : 1000) * 2 ** attempt;
+        const hasBudget = !deadlineMs || Date.now() + waitMs + 5000 < deadlineMs;
+        if (status >= 500 && attempt < maxRetries - 1 && hasBudget) {
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
+        if (/timed? ?out|abort/i.test(message)) {
+          if (hasFallbackModel && (!deadlineMs || Date.now() + 12_000 < deadlineMs)) {
+            break;
+          }
+          throw new ServiceError(
+            504,
+            'AI request timed out',
+            'Generating this detailed summary took too long on the server. Please try Short mode or split the lecture into smaller sections.',
+          );
+        }
+        throw new ServiceError(
+          502,
+          'AI generation failed',
+          `Could not generate response from Gemini API: ${message}`,
+        );
+      }
     }
   }
 
@@ -368,40 +381,26 @@ export async function generateStructuredSummary(params: {
         'covering core definitions, key comparisons, formulas, and examples (keep each bullet crisp and exam-focused — no filler paragraphs).\n' +
         "- In 'key_points': Return 6 to 10 crisp, high-yield exam revision points across every topic.";
 
-  const summaryMaxTokens = summaryLength === 'short' ? 1400 : 3000;
-  const summaryPromise = generateJson(
+  const glossaryInstruction = includeGlossary
+    ? "Extract 5 to 8 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' " +
+      '(each with term_en, meaning_si in Sinhala Unicode, meaning_ta in Tamil Unicode, and a brief 1-sentence explanation). ' +
+      'Exclude generic slide headings, names, and course codes.'
+    : "Return 'glossary' as an empty list [].";
+
+  // Single combined request keeps daily API quota usage to 1 call per summary while thinking_level: 'minimal' keeps it fast.
+  const summaryMaxTokens = summaryLength === 'short' ? 2200 : 4096;
+  let finalRes = await generateJson(
     'You are LectureMind, a specialized academic study assistant for Sri Lankan university students.\n' +
-      `TARGET_LANGUAGE: ${targetLanguage}\n${langGuidance}\n${lengthInstruction}\n` +
-      "Return strict valid JSON ONLY with keys: 'summary_text' (string), 'key_points' (array of strings).",
-    `TASK_TYPE: SUMMARIZE\nSOURCE_LANGUAGE: ${sourceLanguage}\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\nLECTURE_CONTENT:\n${workingText}`,
-    SUMMARY_CORE_JSON_SCHEMA,
+      `TARGET_LANGUAGE: ${targetLanguage}\n${langGuidance}\n${lengthInstruction}\n${glossaryInstruction}\n` +
+      "Return strict valid JSON ONLY with keys: 'summary_text' (string), 'key_points' (array of strings), 'glossary' (array of objects).",
+    `TASK_TYPE: SUMMARIZE\nSOURCE_LANGUAGE: ${sourceLanguage}\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\nINCLUDE_GLOSSARY: ${includeGlossary}\nLECTURE_CONTENT:\n${workingText}`,
+    SUMMARY_JSON_SCHEMA,
     deadlineMs,
     summaryMaxTokens,
   );
 
-  // Extract glossary in parallel so it never slows down or times out the summary itself.
-  const glossaryPromise: Promise<LLMResult | null> = includeGlossary
-    ? generateJson(
-        'You are an academic glossary extractor for Sri Lankan university students.\n' +
-          "Extract 5 to 8 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' " +
-          '(each with term_en, meaning_si in Sinhala Unicode, meaning_ta in Tamil Unicode, and a brief 1-sentence explanation). ' +
-          'Exclude generic slide headings, names, and course codes. Return strict valid JSON only.',
-        `TASK_TYPE: EXTRACT_GLOSSARY\nLECTURE_CONTENT:\n${lectureText.slice(0, 20000)}`,
-        GLOSSARY_JSON_SCHEMA,
-        deadlineMs,
-        1400,
-      ).catch(() => null)
-    : Promise.resolve(null);
-
-  const [initialSummaryRes, glossaryRes] = await Promise.all([summaryPromise, glossaryPromise]);
-  let finalRes = initialSummaryRes;
-
   totalPromptTokens += finalRes.promptTokens;
   totalCompletionTokens += finalRes.completionTokens;
-  if (glossaryRes) {
-    totalPromptTokens += glossaryRes.promptTokens;
-    totalCompletionTokens += glossaryRes.completionTokens;
-  }
 
   if (
     finalRes.provider === 'gemini' &&
@@ -441,7 +440,7 @@ export async function generateStructuredSummary(params: {
   else if (summaryLength === 'medium' && rawPoints.length > 10) rawPoints = rawPoints.slice(0, 10);
   cleanedData.key_points = rawPoints;
 
-  const rawGlossary = glossaryRes?.data?.glossary ?? finalRes.data.glossary;
+  const rawGlossary = finalRes.data.glossary;
   if (includeGlossary && Array.isArray(rawGlossary)) {
     cleanedData.glossary = filterGlossaryItems(
       rawGlossary as Array<Record<string, unknown>>,
