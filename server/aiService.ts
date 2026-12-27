@@ -9,11 +9,18 @@ import {
   type SanitizedQuickRevision,
 } from './lectureLogic.ts';
 
-const SUMMARY_JSON_SCHEMA = {
+const SUMMARY_CORE_JSON_SCHEMA = {
   type: 'object',
   properties: {
     summary_text: { type: 'string' },
     key_points: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['summary_text', 'key_points'],
+};
+
+const GLOSSARY_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
     glossary: {
       type: 'array',
       items: {
@@ -28,7 +35,7 @@ const SUMMARY_JSON_SCHEMA = {
       },
     },
   },
-  required: ['summary_text', 'key_points', 'glossary'],
+  required: ['glossary'],
 };
 
 const TRANSLATE_JSON_SCHEMA = {
@@ -143,6 +150,7 @@ async function generateJson(
   userPrompt: string,
   schema?: Record<string, unknown>,
   deadlineMs?: number,
+  maxOutputTokens = 3200,
 ): Promise<LLMResult> {
   const { provider, model } = getActiveProviderInfo();
   if (provider === 'demo') {
@@ -155,28 +163,39 @@ async function generateJson(
   let lastError: unknown = null;
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
-    if (deadlineMs && Date.now() >= deadlineMs) {
+    const remainingMs = deadlineMs ? deadlineMs - Date.now() : 90_000;
+    if (remainingMs < 3_000) {
       throw new ServiceError(
         504,
         'AI request timed out',
-        'Processing this long lecture took too long. Please try summarizing a shorter section.',
+        'Processing this long lecture took too long. Please try summarizing a shorter section or use Short mode.',
       );
     }
+    const perCallTimeoutMs = Math.max(5_000, Math.min(remainingMs - 1_000, isVercel ? 42_000 : 90_000));
     try {
-      const interaction = await ai.interactions.create({
-        model,
-        input: userPrompt,
-        system_instruction: systemPrompt,
-        generation_config: { thinking_level: 'low' },
-        store: false,
-        response_format: schema
-          ? ({
-              type: 'text',
-              mime_type: 'application/json',
-              schema,
-            } as never)
-          : ({ type: 'text', mime_type: 'application/json' } as never),
-      });
+      const interaction = await ai.interactions.create(
+        {
+          model,
+          input: userPrompt,
+          system_instruction: systemPrompt,
+          generation_config: {
+            thinking_level: 'minimal',
+            max_output_tokens: maxOutputTokens,
+          },
+          store: false,
+          response_format: schema
+            ? ({
+                type: 'text',
+                mime_type: 'application/json',
+                schema,
+              } as never)
+            : ({ type: 'text', mime_type: 'application/json' } as never),
+        },
+        {
+          timeout: perCallTimeoutMs,
+          maxRetries: 0,
+        },
+      );
 
       const text = interaction.output_text ?? '';
       const data = parseJsonResponse(text);
@@ -231,6 +250,13 @@ async function generateJson(
       if (status >= 500 && attempt < maxRetries - 1 && hasBudget) {
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
+      }
+      if (/timed? ?out|abort/i.test(message)) {
+        throw new ServiceError(
+          504,
+          'AI request timed out',
+          'Generating this detailed summary took too long on the server. Please try Short mode or split the lecture into smaller sections.',
+        );
       }
       throw new ServiceError(
         502,
@@ -300,6 +326,7 @@ export async function generateStructuredSummary(params: {
           `TASK_TYPE: CHUNK_EXTRACT\nSOURCE_LANGUAGE: ${sourceLanguage}\nCHUNK_INDEX: ${idx + 1}/${chunks.length}\nLECTURE_CONTENT:\n${chunk}`,
           CHUNK_EXTRACT_JSON_SCHEMA,
           deadlineMs,
+          1400,
         ),
       ),
     );
@@ -334,35 +361,53 @@ export async function generateStructuredSummary(params: {
     summaryLength === 'short'
       ? 'MODE: SHORT SUMMARY (5 Important Points).\n' +
         "- In 'summary_text': Start with a brief '## Main Topic' (localized in the target language) " +
-        "followed by EXACTLY 5 clear, numbered important points ('1. ' through '5. ').\n" +
+        "followed by EXACTLY 5 concise, numbered important points ('1. ' through '5. ').\n" +
         "- In 'key_points': Return EXACTLY 5 concise, high-impact exam revision points spanning the lecture."
-      : 'MODE: DETAILED SUMMARY (Topic-Wise Explanation).\n' +
-        "- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings, '### ' subheadings, " +
-        "numbered points ('1. '), and bullet points ('- ') for definitions, formulas, and examples.\n" +
-        "- In 'key_points': Return 8 to 12 high-yield examination revision points across every topic.";
+      : 'MODE: DETAILED SUMMARY (Concise Topic-Wise Explanation).\n' +
+        "- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings and concise bullet points ('- ') " +
+        'covering core definitions, key comparisons, formulas, and examples (keep each bullet crisp and exam-focused — no filler paragraphs).\n' +
+        "- In 'key_points': Return 6 to 10 crisp, high-yield exam revision points across every topic.";
 
-  const glossaryInstruction = includeGlossary
-    ? "Extract 5 to 12 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' " +
-      '(each with term_en, meaning_si, meaning_ta, explanation). Exclude generic slide headings and course codes.'
-    : "Return 'glossary' as an empty list [].";
-
-  let finalRes = await generateJson(
+  const summaryMaxTokens = summaryLength === 'short' ? 1400 : 3000;
+  const summaryPromise = generateJson(
     'You are LectureMind, a specialized academic study assistant for Sri Lankan university students.\n' +
-      `TARGET_LANGUAGE: ${targetLanguage}\n${langGuidance}\n${lengthInstruction}\n${glossaryInstruction}\n` +
-      "Return strict valid JSON ONLY with keys: 'summary_text' (string), 'key_points' (array of strings), 'glossary' (array of objects).",
-    `TASK_TYPE: SUMMARIZE\nSOURCE_LANGUAGE: ${sourceLanguage}\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\nINCLUDE_GLOSSARY: ${includeGlossary}\nLECTURE_CONTENT:\n${workingText}`,
-    SUMMARY_JSON_SCHEMA,
+      `TARGET_LANGUAGE: ${targetLanguage}\n${langGuidance}\n${lengthInstruction}\n` +
+      "Return strict valid JSON ONLY with keys: 'summary_text' (string), 'key_points' (array of strings).",
+    `TASK_TYPE: SUMMARIZE\nSOURCE_LANGUAGE: ${sourceLanguage}\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\nLECTURE_CONTENT:\n${workingText}`,
+    SUMMARY_CORE_JSON_SCHEMA,
     deadlineMs,
+    summaryMaxTokens,
   );
+
+  // Extract glossary in parallel so it never slows down or times out the summary itself.
+  const glossaryPromise: Promise<LLMResult | null> = includeGlossary
+    ? generateJson(
+        'You are an academic glossary extractor for Sri Lankan university students.\n' +
+          "Extract 5 to 8 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' " +
+          '(each with term_en, meaning_si in Sinhala Unicode, meaning_ta in Tamil Unicode, and a brief 1-sentence explanation). ' +
+          'Exclude generic slide headings, names, and course codes. Return strict valid JSON only.',
+        `TASK_TYPE: EXTRACT_GLOSSARY\nLECTURE_CONTENT:\n${lectureText.slice(0, 20000)}`,
+        GLOSSARY_JSON_SCHEMA,
+        deadlineMs,
+        1400,
+      ).catch(() => null)
+    : Promise.resolve(null);
+
+  const [initialSummaryRes, glossaryRes] = await Promise.all([summaryPromise, glossaryPromise]);
+  let finalRes = initialSummaryRes;
 
   totalPromptTokens += finalRes.promptTokens;
   totalCompletionTokens += finalRes.completionTokens;
+  if (glossaryRes) {
+    totalPromptTokens += glossaryRes.promptTokens;
+    totalCompletionTokens += glossaryRes.completionTokens;
+  }
 
   if (
     finalRes.provider === 'gemini' &&
     (targetLanguage === 'Tamil' || targetLanguage === 'Sinhala') &&
     !matchesTargetLanguageScript(String(finalRes.data.summary_text || ''), targetLanguage) &&
-    (!deadlineMs || Date.now() + 8000 < deadlineMs)
+    (!deadlineMs || Date.now() + 20_000 < deadlineMs)
   ) {
     const initialPoints = Array.isArray(finalRes.data.key_points)
       ? finalRes.data.key_points.map((p) => String(p).trim()).filter(Boolean)
@@ -372,6 +417,7 @@ export async function generateStructuredSummary(params: {
       keyPoints: initialPoints,
       targetLanguage,
       summaryLength,
+      deadlineMs,
     });
     totalPromptTokens += retryRes.promptTokens;
     totalCompletionTokens += retryRes.completionTokens;
@@ -395,16 +441,13 @@ export async function generateStructuredSummary(params: {
   else if (summaryLength === 'medium' && rawPoints.length > 10) rawPoints = rawPoints.slice(0, 10);
   cleanedData.key_points = rawPoints;
 
-  if (includeGlossary) {
-    if (Array.isArray(cleanedData.glossary)) {
-      cleanedData.glossary = filterGlossaryItems(
-        cleanedData.glossary as Array<Record<string, unknown>>,
-        lectureText,
-        sourceLanguage === 'English',
-      );
-    } else {
-      cleanedData.glossary = [];
-    }
+  const rawGlossary = glossaryRes?.data?.glossary ?? finalRes.data.glossary;
+  if (includeGlossary && Array.isArray(rawGlossary)) {
+    cleanedData.glossary = filterGlossaryItems(
+      rawGlossary as Array<Record<string, unknown>>,
+      lectureText,
+      sourceLanguage === 'English',
+    );
   } else {
     cleanedData.glossary = [];
   }
@@ -425,8 +468,10 @@ export async function translateSummaryToLanguage(params: {
   targetLanguage: string;
   sourceText?: string | null;
   summaryLength?: string;
+  deadlineMs?: number;
 }): Promise<LLMResult> {
-  const { summaryText, keyPoints, targetLanguage, sourceText, summaryLength = 'detailed' } = params;
+  const { summaryText, keyPoints, targetLanguage, summaryLength = 'detailed', deadlineMs } = params;
+  const activeDeadline = deadlineMs ?? (process.env.VERCEL ? Date.now() + 50_000 : undefined);
   const langGuidance = languageStyleGuidance(targetLanguage);
   const systemPrompt =
     'You are LectureMind\'s multilingual academic translator. Translate the provided structured lecture summary ' +
@@ -436,13 +481,11 @@ export async function translateSummaryToLanguage(params: {
     '3. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).';
 
   const joinedPoints = keyPoints.map((pt, idx) => `${idx + 1}. ${pt}`).join('\n');
-  const trimmedSource = sourceText ? sourceText.slice(0, 25000) : '';
-  const sourceBlock = trimmedSource ? `\n\nORIGINAL_SOURCE:\n${trimmedSource}` : '';
   const userPrompt =
     `TASK_TYPE: TRANSLATE_SUMMARY\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\n` +
-    `LECTURE_CONTENT:\nSummary:\n${summaryText}\n\nKey points:\n${joinedPoints}${sourceBlock}`;
+    `LECTURE_CONTENT:\nSummary:\n${summaryText}\n\nKey points:\n${joinedPoints}`;
 
-  return generateJson(systemPrompt, userPrompt, TRANSLATE_JSON_SCHEMA);
+  return generateJson(systemPrompt, userPrompt, TRANSLATE_JSON_SCHEMA, activeDeadline, 3000);
 }
 
 export async function translateSinhalaMessageForStudent(sinhalaMessage: string): Promise<LLMResult> {
@@ -484,7 +527,8 @@ export async function generateQuickRevisionKit(params: {
     `TASK_TYPE: QUICK_REVISION\nTARGET_LANGUAGE: ${targetLanguage}\n` +
     `SUMMARY_REFERENCE:\n${summaryText.slice(0, 6000)}\n\nLECTURE_CONTENT:\n${lectureText.slice(0, 28000)}`;
 
-  const res = await generateJson(systemPrompt, userPrompt);
+  const activeDeadline = process.env.VERCEL ? Date.now() + 50_000 : undefined;
+  const res = await generateJson(systemPrompt, userPrompt, undefined, activeDeadline, 2600);
   return { kit: sanitizeQuickRevisionData(res.data), res };
 }
 
