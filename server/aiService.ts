@@ -227,6 +227,13 @@ async function generateJson(
             ? ((err as { status: number }).status)
             : 500;
 
+        if (status === 413 || /request too large|payload.*too large|exceeds.*size|maximum.*tokens/i.test(message)) {
+          throw new ServiceError(
+            413,
+            'Lecture text too large',
+            'This request is too large for a single AI call. Please try summarizing a shorter section or switch to Short mode.',
+          );
+        }
         if (status === 400 || status === 401 || status === 403) {
           throw new ServiceError(
             502,
@@ -534,7 +541,11 @@ export async function generateQuickRevisionKit(params: {
 export async function transcribeAudioWithGemini(
   audioBytes: Buffer,
   mimeType: string,
-): Promise<{ transcribedText: string | null; message: string; errorCode?: 'quota' | 'timeout' | 'error' }> {
+): Promise<{
+  transcribedText: string | null;
+  message: string;
+  errorCode?: 'quota' | 'timeout' | 'too_large' | 'error';
+}> {
   const { provider } = getActiveProviderInfo();
   if (provider === 'demo') {
     return {
@@ -588,6 +599,8 @@ export async function transcribeAudioWithGemini(
         : 500;
     const isQuota = status === 429 || /per day|daily|quota|rate limit/i.test(message);
     const isTimeout = /timed? out|timeout|aborted/i.test(message);
+    const isTooLarge =
+      status === 413 || /too large|payload.*too large|exceeds.*size|body.*limit/i.test(message);
 
     if (isQuota) {
       return {
@@ -602,6 +615,14 @@ export async function transcribeAudioWithGemini(
         transcribedText: null,
         errorCode: 'timeout',
         message: 'Audio transcription timed out for this clip. Please retry in a moment.',
+      };
+    }
+    if (isTooLarge) {
+      return {
+        transcribedText: null,
+        errorCode: 'too_large',
+        message:
+          'This audio clip is too large to transcribe in one request. Please try a shorter recording.',
       };
     }
     return {

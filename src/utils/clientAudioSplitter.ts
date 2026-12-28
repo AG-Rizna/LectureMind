@@ -1,5 +1,5 @@
-export const MAX_SINGLE_AUDIO_BYTES = 3.8 * 1024 * 1024;
-export const DEFAULT_AUDIO_CHUNK_SECONDS = 105;
+export const MAX_SINGLE_AUDIO_BYTES = 2 * 1024 * 1024;
+export const DEFAULT_AUDIO_CHUNK_SECONDS = 60;
 export const TARGET_AUDIO_SAMPLE_RATE = 16000;
 
 /**
@@ -121,7 +121,7 @@ export interface SplitAudioOptions {
 
 /**
  * Keep small audio files intact; decode and split larger recordings (e.g. 12 MB–50 MB)
- * in the browser into <= 3.36 MB 16 kHz mono WAV clips so uploads always pass Vercel limits.
+ * in the browser into <= 1.92 MB 16 kHz mono WAV clips (~2.56 MB base64) so uploads always pass Vercel and Gemini limits.
  */
 export async function splitAudioFileForUpload(
   file: File,

@@ -17,7 +17,7 @@ import Toast, { type ToastMessage } from '../components/Toast';
 import { extractLectureFileInBrowser } from '../utils/clientDocumentExtractor';
 import { splitAudioFileForUpload } from '../utils/clientAudioSplitter';
 
-const SERVERLESS_SAFE_UPLOAD_BYTES = 4 * 1024 * 1024;
+const SERVERLESS_SAFE_UPLOAD_BYTES = 3.5 * 1024 * 1024;
 const MAX_LECTURE_CHARS = 150000;
 
 interface EstimateResult {
@@ -325,7 +325,7 @@ export default function NewSummaryPage() {
       } else {
         if (file.size > SERVERLESS_SAFE_UPLOAD_BYTES) {
           setError(
-            'Legacy .doc files over 4 MB cannot be uploaded to the server. Please save the file as .docx or .pdf and try again.',
+            'Legacy .doc files over 3.5 MB cannot be uploaded to the server. Please save the file as .docx or .pdf and try again.',
           );
           return;
         }

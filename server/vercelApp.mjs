@@ -1408,6 +1408,13 @@ async function generateJson(systemPrompt, userPrompt, schema, deadlineMs, maxOut
         lastError = err;
         const message = err instanceof Error ? err.message : String(err);
         const status = typeof err?.status === "number" ? err.status : 500;
+        if (status === 413 || /request too large|payload.*too large|exceeds.*size|maximum.*tokens/i.test(message)) {
+          throw new ServiceError(
+            413,
+            "Lecture text too large",
+            "This request is too large for a single AI call. Please try summarizing a shorter section or switch to Short mode."
+          );
+        }
         if (status === 400 || status === 401 || status === 403) {
           throw new ServiceError(
             502,
@@ -1683,6 +1690,7 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
     const status = typeof err?.status === "number" ? err.status : 500;
     const isQuota = status === 429 || /per day|daily|quota|rate limit/i.test(message);
     const isTimeout = /timed? out|timeout|aborted/i.test(message);
+    const isTooLarge = status === 413 || /too large|payload.*too large|exceeds.*size|body.*limit/i.test(message);
     if (isQuota) {
       return {
         transcribedText: null,
@@ -1695,6 +1703,13 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
         transcribedText: null,
         errorCode: "timeout",
         message: "Audio transcription timed out for this clip. Please retry in a moment."
+      };
+    }
+    if (isTooLarge) {
+      return {
+        transcribedText: null,
+        errorCode: "too_large",
+        message: "This audio clip is too large to transcribe in one request. Please try a shorter recording."
       };
     }
     return {
@@ -2628,7 +2643,7 @@ function createApp() {
   app.post(
     "/api/v1/lectures/audio-optional",
     requireAuth,
-    rateLimit("lecture_audio", 60, 300),
+    rateLimit("lecture_audio", 120, 300),
     upload.single("file"),
     async (req, res, next) => {
       try {
