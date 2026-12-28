@@ -1,6 +1,6 @@
-export const MAX_SINGLE_AUDIO_BYTES = 2 * 1024 * 1024;
-export const DEFAULT_AUDIO_CHUNK_SECONDS = 60;
-export const TARGET_AUDIO_SAMPLE_RATE = 16000;
+export const MAX_SINGLE_AUDIO_BYTES = 2.5 * 1024 * 1024;
+export const DEFAULT_AUDIO_CHUNK_SECONDS = 110;
+export const TARGET_AUDIO_SAMPLE_RATE = 12000;
 
 /**
  * Downmix multi-channel PCM samples to mono and linearly resample to the target sample rate.
@@ -121,7 +121,7 @@ export interface SplitAudioOptions {
 
 /**
  * Keep small audio files intact; decode and split larger recordings (e.g. 12 MB–50 MB)
- * in the browser into <= 1.92 MB 16 kHz mono WAV clips (~2.56 MB base64) so uploads always pass Vercel and Gemini limits.
+ * in the browser into <= 2.64 MB 12 kHz mono WAV clips (~3.52 MB base64) so uploads stay under Vercel limits with fewer API calls.
  */
 export async function splitAudioFileForUpload(
   file: File,

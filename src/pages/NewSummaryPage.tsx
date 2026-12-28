@@ -153,6 +153,9 @@ export default function NewSummaryPage() {
 
       for (let i = 0; i < chunks.length; i++) {
         const chunk = chunks[i];
+        if (i > 0) {
+          await new Promise((r) => setTimeout(r, 1200));
+        }
         setAudioProgress(
           chunks.length > 1
             ? `Transcribing part ${i + 1} of ${chunks.length}...`
@@ -160,34 +163,62 @@ export default function NewSummaryPage() {
         );
         setUploadProgress(Math.max(10, Math.round((i / chunks.length) * 100)));
 
-        const formData = new FormData();
-        formData.append('file', chunk);
+        let transcribedChunk = false;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const formData = new FormData();
+          formData.append('file', chunk);
 
-        try {
-          const { data } = await api.post('/lectures/audio-optional', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-            timeout: 120000,
-          });
-          if (!suggestedTitle && data.suggested_title) {
-            suggestedTitle = data.suggested_title;
-          }
-          if (data.message) {
-            lastMessage = data.message;
-          }
-          if (data.transcribed_text) {
-            transcripts.push(String(data.transcribed_text).trim());
-          } else {
-            failedParts += 1;
+          try {
+            const { data } = await api.post('/lectures/audio-optional', formData, {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              timeout: 120000,
+            });
+            if (!suggestedTitle && data.suggested_title) {
+              suggestedTitle = data.suggested_title;
+            }
+            if (data.message) {
+              lastMessage = data.message;
+            }
+            if (data.transcribed_text) {
+              transcripts.push(String(data.transcribed_text).trim());
+              transcribedChunk = true;
+              break;
+            }
+            if (data.error_code === 'rate_limit' && attempt === 0) {
+              setAudioProgress(
+                chunks.length > 1
+                  ? `Rate limited on part ${i + 1} of ${chunks.length}, retrying...`
+                  : 'Rate limited briefly, retrying...',
+              );
+              await new Promise((r) => setTimeout(r, 4000));
+              continue;
+            }
             if (data.error_code === 'quota') {
+              stoppedForQuota = true;
+            }
+            break;
+          } catch (chunkErr) {
+            lastMessage = getErrorMessage(chunkErr, 'Could not process audio clip.');
+            if (/daily|per day/i.test(lastMessage)) {
               stoppedForQuota = true;
               break;
             }
+            if (/rate limit|too many requests|429/i.test(lastMessage) && attempt === 0) {
+              setAudioProgress(
+                chunks.length > 1
+                  ? `Rate limited on part ${i + 1} of ${chunks.length}, retrying...`
+                  : 'Rate limited briefly, retrying...',
+              );
+              await new Promise((r) => setTimeout(r, 4000));
+              continue;
+            }
+            break;
           }
-        } catch (chunkErr) {
+        }
+
+        if (!transcribedChunk) {
           failedParts += 1;
-          lastMessage = getErrorMessage(chunkErr, 'Could not process audio clip.');
-          if (/quota|rate limit/i.test(lastMessage)) {
-            stoppedForQuota = true;
+          if (stoppedForQuota) {
             break;
           }
         }

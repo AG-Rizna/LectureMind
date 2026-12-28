@@ -214,7 +214,7 @@ test('matchesTargetLanguageScript verifies Tamil, Sinhala, and Simple English ou
   );
 });
 
-test('audio splitter resamples stereo to 16 kHz mono WAV chunks under 2 MB', () => {
+test('audio splitter resamples stereo to 12 kHz mono WAV chunks under 2.7 MB', () => {
   // 2 seconds of stereo 44.1 kHz signal
   const len = 44100 * 2;
   const left = new Float32Array(len).fill(0.5);
@@ -236,15 +236,15 @@ test('audio splitter resamples stereo to 16 kHz mono WAV chunks under 2 MB', () 
   assert.equal(view.getUint16(34, true), 16); // 16-bit
   assert.equal(wav.byteLength, 44 + mono.length * 2);
 
-  // 220 seconds should split into 4 chunks (60s + 60s + 60s + 40s), each < 2 MB
+  // 220 seconds should split into 2 chunks (110s + 110s), each ~2.64 MB (< 2.7 MB)
   const longPcm = new Float32Array(TARGET_AUDIO_SAMPLE_RATE * 220);
   const chunks = sliceMonoPcmIntoWavChunks(
     longPcm,
     TARGET_AUDIO_SAMPLE_RATE,
     DEFAULT_AUDIO_CHUNK_SECONDS,
   );
-  assert.equal(chunks.length, 4);
+  assert.equal(chunks.length, 2);
   for (const chunk of chunks) {
-    assert.ok(chunk.byteLength < 2 * 1024 * 1024);
+    assert.ok(chunk.byteLength < 2.7 * 1024 * 1024);
   }
 });

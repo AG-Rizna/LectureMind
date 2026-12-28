@@ -1653,71 +1653,124 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
     };
   }
   const isVercel = Boolean("1");
-  const timeoutMs = isVercel ? 45e3 : 9e4;
-  try {
-    const audioAi = getAudioAiClient();
-    const interaction = await audioAi.interactions.create(
-      {
-        model: "gemini-3.5-transcribe",
-        input: [
-          {
-            type: "audio",
-            data: audioBytes.toString("base64"),
-            mime_type: mimeType
-          },
-          {
-            type: "text",
-            text: "Transcribe this university lecture audio recording accurately in its spoken language(s) (Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly."
-          }
-        ],
-        store: false
-      },
-      {
-        timeout: timeoutMs,
-        maxRetries: 0
-      }
+  const deadlineMs = Date.now() + (isVercel ? 5e4 : 12e4);
+  const audioBase64 = audioBytes.toString("base64");
+  const promptText = "Transcribe this university lecture audio recording accurately in its spoken language(s) (Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly. Return only the transcription text without extra commentary.";
+  const candidates = [
+    { model: "gemini-3.5-transcribe", useAudioClient: true },
+    { model: FALLBACK_GEMINI_MODEL, useAudioClient: false }
+  ];
+  let lastError = null;
+  let sawDailyQuota = false;
+  let sawRateLimit = false;
+  let sawTimeout = false;
+  let sawTooLarge = false;
+  for (let i = 0; i < candidates.length; i++) {
+    const { model, useAudioClient } = candidates[i];
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs < 5e3) {
+      sawTimeout = true;
+      break;
+    }
+    const perCallTimeoutMs = Math.max(
+      5e3,
+      Math.min(remainingMs - 1e3, isVercel ? 28e3 : 6e4)
     );
-    const txt = (interaction.output_text || "").trim();
-    if (txt) {
-      return { transcribedText: txt, message: "Full audio transcribed successfully." };
+    try {
+      const client = useAudioClient ? getAudioAiClient() : getAiClient();
+      const interaction = await client.interactions.create(
+        {
+          model,
+          input: [
+            {
+              type: "audio",
+              data: audioBase64,
+              mime_type: mimeType
+            },
+            {
+              type: "text",
+              text: promptText
+            }
+          ],
+          store: false
+        },
+        {
+          timeout: perCallTimeoutMs,
+          maxRetries: 0
+        }
+      );
+      const txt = (interaction.output_text || "").trim();
+      if (txt) {
+        return { transcribedText: txt, message: "Full audio transcribed successfully." };
+      }
+      return {
+        transcribedText: null,
+        message: "Audio validated, but transcription returned no text."
+      };
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      const status = typeof err?.status === "number" ? err.status : 500;
+      const isTooLarge = status === 413 || /too large|payload.*too large|exceeds.*size|body.*limit/i.test(message);
+      const isDailyQuota = status === 429 && /per day|daily|requests per day/i.test(message);
+      const isRateLimit = status === 429 || /rate limit|resource exhausted|too many requests/i.test(message);
+      const isTimeout = /timed? out|timeout|aborted/i.test(message);
+      if (isTooLarge) {
+        sawTooLarge = true;
+        break;
+      }
+      if (isDailyQuota) {
+        sawDailyQuota = true;
+        continue;
+      }
+      if (isRateLimit) {
+        sawRateLimit = true;
+        continue;
+      }
+      if (isTimeout) {
+        sawTimeout = true;
+        continue;
+      }
+      if (status >= 500 && i < candidates.length - 1) {
+        continue;
+      }
+      break;
     }
+  }
+  if (sawTooLarge) {
     return {
       transcribedText: null,
-      message: "Audio validated, but transcription returned no text."
-    };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    const status = typeof err?.status === "number" ? err.status : 500;
-    const isQuota = status === 429 || /per day|daily|quota|rate limit/i.test(message);
-    const isTimeout = /timed? out|timeout|aborted/i.test(message);
-    const isTooLarge = status === 413 || /too large|payload.*too large|exceeds.*size|body.*limit/i.test(message);
-    if (isQuota) {
-      return {
-        transcribedText: null,
-        errorCode: "quota",
-        message: "Daily Gemini API quota reached for audio transcription. Please retry after quota resets or use a key with higher quota."
-      };
-    }
-    if (isTimeout) {
-      return {
-        transcribedText: null,
-        errorCode: "timeout",
-        message: "Audio transcription timed out for this clip. Please retry in a moment."
-      };
-    }
-    if (isTooLarge) {
-      return {
-        transcribedText: null,
-        errorCode: "too_large",
-        message: "This audio clip is too large to transcribe in one request. Please try a shorter recording."
-      };
-    }
-    return {
-      transcribedText: null,
-      errorCode: "error",
-      message: `Audio validated, but transcription could not complete: ${message}`
+      errorCode: "too_large",
+      message: "This audio clip is too large to transcribe in one request. Please try a shorter recording."
     };
   }
+  if (sawDailyQuota && !sawRateLimit) {
+    return {
+      transcribedText: null,
+      errorCode: "quota",
+      message: "Daily Gemini API quota reached for audio transcription. Please retry after quota resets or use a key with higher quota."
+    };
+  }
+  if (sawRateLimit) {
+    return {
+      transcribedText: null,
+      errorCode: "rate_limit",
+      message: "Temporary Gemini rate limit reached while transcribing. Please wait a moment and retry."
+    };
+  }
+  if (sawTimeout) {
+    return {
+      transcribedText: null,
+      errorCode: "timeout",
+      message: "Audio transcription timed out for this clip. Please retry in a moment."
+    };
+  }
+  const finalMsg = lastError instanceof Error ? lastError.message : String(lastError || "Unknown error");
+  return {
+    transcribedText: null,
+    errorCode: "error",
+    message: `Audio validated, but transcription could not complete: ${finalMsg}`
+  };
 }
 var SUMMARY_JSON_SCHEMA, PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, TRANSLATE_JSON_SCHEMA, CHUNK_EXTRACT_JSON_SCHEMA, MAX_PARALLEL_CHUNKS, ServiceError, cachedAi, cachedAudioAi;
 var init_aiService = __esm({
