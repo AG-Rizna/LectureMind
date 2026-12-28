@@ -429,7 +429,7 @@ export function createApp() {
   app.post(
     '/api/v1/lectures/audio-optional',
     requireAuth,
-    rateLimit('lecture_audio', 15, 300),
+    rateLimit('lecture_audio', 60, 300),
     upload.single('file'),
     async (req: AuthRequest, res, next) => {
       try {

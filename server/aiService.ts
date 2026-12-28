@@ -534,7 +534,7 @@ export async function generateQuickRevisionKit(params: {
 export async function transcribeAudioWithGemini(
   audioBytes: Buffer,
   mimeType: string,
-): Promise<{ transcribedText: string | null; message: string }> {
+): Promise<{ transcribedText: string | null; message: string; errorCode?: 'quota' | 'timeout' | 'error' }> {
   const { provider } = getActiveProviderInfo();
   if (provider === 'demo') {
     return {
@@ -544,25 +544,34 @@ export async function transcribeAudioWithGemini(
     };
   }
 
+  const isVercel = Boolean(process.env.VERCEL);
+  const timeoutMs = isVercel ? 45_000 : 90_000;
+
   try {
     const audioAi = getAudioAiClient();
-    const interaction = await audioAi.interactions.create({
-      model: 'gemini-3.5-transcribe',
-      input: [
-        {
-          type: 'audio',
-          data: audioBytes.toString('base64'),
-          mime_type: mimeType,
-        },
-        {
-          type: 'text',
-          text:
-            'Transcribe this university lecture audio recording accurately in its spoken language(s) ' +
-            '(Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly.',
-        },
-      ],
-      store: false,
-    });
+    const interaction = await audioAi.interactions.create(
+      {
+        model: 'gemini-3.5-transcribe',
+        input: [
+          {
+            type: 'audio',
+            data: audioBytes.toString('base64'),
+            mime_type: mimeType,
+          },
+          {
+            type: 'text',
+            text:
+              'Transcribe this university lecture audio recording accurately in its spoken language(s) ' +
+              '(Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly.',
+          },
+        ],
+        store: false,
+      },
+      {
+        timeout: timeoutMs,
+        maxRetries: 0,
+      },
+    );
     const txt = (interaction.output_text || '').trim();
     if (txt) {
       return { transcribedText: txt, message: 'Full audio transcribed successfully.' };
@@ -573,8 +582,31 @@ export async function transcribeAudioWithGemini(
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    const isQuota = status === 429 || /per day|daily|quota|rate limit/i.test(message);
+    const isTimeout = /timed? out|timeout|aborted/i.test(message);
+
+    if (isQuota) {
+      return {
+        transcribedText: null,
+        errorCode: 'quota',
+        message:
+          'Daily Gemini API quota reached for audio transcription. Please retry after quota resets or use a key with higher quota.',
+      };
+    }
+    if (isTimeout) {
+      return {
+        transcribedText: null,
+        errorCode: 'timeout',
+        message: 'Audio transcription timed out for this clip. Please retry in a moment.',
+      };
+    }
     return {
       transcribedText: null,
+      errorCode: 'error',
       message: `Audio validated, but transcription could not complete: ${message}`,
     };
   }

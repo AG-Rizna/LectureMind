@@ -18,6 +18,13 @@ import {
   filterGlossaryItems,
   isValidTechnicalTerm,
 } from './glossaryKb.ts';
+import {
+  DEFAULT_AUDIO_CHUNK_SECONDS,
+  encodeWavMono16Bit,
+  mixAndResampleToMono16k,
+  sliceMonoPcmIntoWavChunks,
+  TARGET_AUDIO_SAMPLE_RATE,
+} from '../src/utils/clientAudioSplitter.ts';
 
 test('isUniversityEmail validates university domains and rejects personal email', () => {
   assert.equal(isUniversityEmail('student@stu.vau.ac.lk'), true);
@@ -205,4 +212,39 @@ test('matchesTargetLanguageScript verifies Tamil, Sinhala, and Simple English ou
     ),
     true,
   );
+});
+
+test('audio splitter resamples stereo to 16 kHz mono WAV chunks under 3.5 MB', () => {
+  // 2 seconds of stereo 44.1 kHz signal
+  const len = 44100 * 2;
+  const left = new Float32Array(len).fill(0.5);
+  const right = new Float32Array(len).fill(-0.1);
+  const mono = mixAndResampleToMono16k([left, right], 44100, TARGET_AUDIO_SAMPLE_RATE);
+
+  assert.equal(mono.length, TARGET_AUDIO_SAMPLE_RATE * 2);
+  assert.ok(Math.abs(mono[100] - 0.2) < 0.001);
+
+  const wav = encodeWavMono16Bit(mono, TARGET_AUDIO_SAMPLE_RATE);
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  const riff = String.fromCharCode(wav[0], wav[1], wav[2], wav[3]);
+  const wave = String.fromCharCode(wav[8], wav[9], wav[10], wav[11]);
+  assert.equal(riff, 'RIFF');
+  assert.equal(wave, 'WAVE');
+  assert.equal(view.getUint16(20, true), 1); // PCM
+  assert.equal(view.getUint16(22, true), 1); // mono
+  assert.equal(view.getUint32(24, true), TARGET_AUDIO_SAMPLE_RATE);
+  assert.equal(view.getUint16(34, true), 16); // 16-bit
+  assert.equal(wav.byteLength, 44 + mono.length * 2);
+
+  // 220 seconds should split into 3 chunks (105s + 105s + 10s), each < 3.5 MB
+  const longPcm = new Float32Array(TARGET_AUDIO_SAMPLE_RATE * 220);
+  const chunks = sliceMonoPcmIntoWavChunks(
+    longPcm,
+    TARGET_AUDIO_SAMPLE_RATE,
+    DEFAULT_AUDIO_CHUNK_SECONDS,
+  );
+  assert.equal(chunks.length, 3);
+  for (const chunk of chunks) {
+    assert.ok(chunk.byteLength < 3.5 * 1024 * 1024);
+  }
 });

@@ -1296,7 +1296,7 @@ function getActiveProviderInfo() {
   if (requested === "demo" || !key) {
     return { provider: "demo", model: "demo-offline-v1" };
   }
-  return { provider: "gemini", model: "gemini-helium" };
+  return { provider: "gemini", model: PRIMARY_GEMINI_MODEL };
 }
 function getAiClient() {
   if (!cachedAi) {
@@ -1340,88 +1340,120 @@ function parseJsonResponse(rawText) {
     );
   }
 }
-async function generateJson(systemPrompt, userPrompt, schema, deadlineMs) {
+async function generateJson(systemPrompt, userPrompt, schema, deadlineMs, maxOutputTokens = 3200) {
   const { provider, model } = getActiveProviderInfo();
   if (provider === "demo") {
     return demoGenerateJson(userPrompt);
   }
   const ai = getAiClient();
   const isVercel = Boolean("1");
-  const maxRetries = isVercel ? 2 : 3;
+  const candidateModels = model === PRIMARY_GEMINI_MODEL ? [PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL] : [model];
   let lastError = null;
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    if (deadlineMs && Date.now() >= deadlineMs) {
-      throw new ServiceError(
-        504,
-        "AI request timed out",
-        "Processing this long lecture took too long. Please try summarizing a shorter section."
-      );
-    }
-    try {
-      const interaction = await ai.interactions.create({
-        model,
-        input: userPrompt,
-        system_instruction: systemPrompt,
-        generation_config: { thinking_level: "low" },
-        store: false,
-        response_format: schema ? {
-          type: "text",
-          mime_type: "application/json",
-          schema
-        } : { type: "text", mime_type: "application/json" }
-      });
-      const text2 = interaction.output_text ?? "";
-      const data = parseJsonResponse(text2);
-      const usage = interaction.usage;
-      const promptTokens = Number(
-        usage?.total_input_tokens ?? usage?.input_tokens ?? Math.max(50, Math.floor(userPrompt.length / 4))
-      );
-      const completionTokens = Number(
-        usage?.total_output_tokens ?? usage?.output_tokens ?? Math.max(50, Math.floor(text2.length / 4))
-      );
-      return {
-        data,
-        promptTokens,
-        completionTokens,
-        modelUsed: model,
-        provider: "gemini"
-      };
-    } catch (err) {
-      lastError = err;
-      const message = err instanceof Error ? err.message : String(err);
-      const status = typeof err?.status === "number" ? err.status : 500;
-      if (status === 400 || status === 401 || status === 403) {
+  for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
+    const activeModel = candidateModels[mIdx];
+    const hasFallbackModel = mIdx < candidateModels.length - 1;
+    const maxRetries = isVercel ? 2 : 2;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      const remainingMs = deadlineMs ? deadlineMs - Date.now() : 9e4;
+      if (remainingMs < 3e3) {
         throw new ServiceError(
-          502,
-          "AI provider authentication or configuration error",
-          `Gemini API error: ${message}. Check your GEMINI_API_KEY in Settings > Secrets.`
+          504,
+          "AI request timed out",
+          "Processing this long lecture took too long. Please try summarizing a shorter section or use Short mode."
         );
       }
-      if (status === 429) {
-        const isDailyQuota = /per day|daily|quota/i.test(message);
-        const waitMs2 = (isVercel ? 800 : 1500) * 2 ** attempt;
-        const hasBudget2 = !deadlineMs || Date.now() + waitMs2 + 5e3 < deadlineMs;
-        if (!isDailyQuota && attempt < maxRetries - 1 && hasBudget2) {
-          await new Promise((r) => setTimeout(r, waitMs2));
+      const perCallTimeoutMs = Math.max(
+        5e3,
+        Math.min(remainingMs - 1e3, isVercel ? 42e3 : 9e4)
+      );
+      try {
+        const interaction = await ai.interactions.create(
+          {
+            model: activeModel,
+            input: userPrompt,
+            system_instruction: systemPrompt,
+            generation_config: {
+              thinking_level: "minimal",
+              max_output_tokens: maxOutputTokens
+            },
+            store: false,
+            response_format: schema ? {
+              type: "text",
+              mime_type: "application/json",
+              schema
+            } : { type: "text", mime_type: "application/json" }
+          },
+          {
+            timeout: perCallTimeoutMs,
+            maxRetries: 0
+          }
+        );
+        const text2 = interaction.output_text ?? "";
+        const data = parseJsonResponse(text2);
+        const usage = interaction.usage;
+        const promptTokens = Number(
+          usage?.total_input_tokens ?? usage?.input_tokens ?? Math.max(50, Math.floor(userPrompt.length / 4))
+        );
+        const completionTokens = Number(
+          usage?.total_output_tokens ?? usage?.output_tokens ?? Math.max(50, Math.floor(text2.length / 4))
+        );
+        return {
+          data,
+          promptTokens,
+          completionTokens,
+          modelUsed: activeModel,
+          provider: "gemini"
+        };
+      } catch (err) {
+        lastError = err;
+        const message = err instanceof Error ? err.message : String(err);
+        const status = typeof err?.status === "number" ? err.status : 500;
+        if (status === 400 || status === 401 || status === 403) {
+          throw new ServiceError(
+            502,
+            "AI provider authentication or configuration error",
+            `Gemini API error: ${message}. Check your GEMINI_API_KEY in Settings > Secrets.`
+          );
+        }
+        if (status === 429) {
+          if (hasFallbackModel) {
+            break;
+          }
+          const isDailyQuota = /per day|daily|quota/i.test(message);
+          const waitMs2 = (isVercel ? 800 : 1500) * 2 ** attempt;
+          const hasBudget2 = !deadlineMs || Date.now() + waitMs2 + 5e3 < deadlineMs;
+          if (!isDailyQuota && attempt < maxRetries - 1 && hasBudget2) {
+            await new Promise((r) => setTimeout(r, waitMs2));
+            continue;
+          }
+          throw new ServiceError(
+            429,
+            "AI API rate limit reached",
+            isDailyQuota ? "Daily Gemini API quota reached for this key. Please retry after quota resets or use a key with higher quota." : "Gemini rate limit reached. Please try again shortly."
+          );
+        }
+        const waitMs = (isVercel ? 600 : 1e3) * 2 ** attempt;
+        const hasBudget = !deadlineMs || Date.now() + waitMs + 5e3 < deadlineMs;
+        if (status >= 500 && attempt < maxRetries - 1 && hasBudget) {
+          await new Promise((r) => setTimeout(r, waitMs));
           continue;
         }
+        if (/timed? ?out|abort/i.test(message)) {
+          if (hasFallbackModel && (!deadlineMs || Date.now() + 12e3 < deadlineMs)) {
+            break;
+          }
+          throw new ServiceError(
+            504,
+            "AI request timed out",
+            "Generating this detailed summary took too long on the server. Please try Short mode or split the lecture into smaller sections."
+          );
+        }
         throw new ServiceError(
-          429,
-          "AI API rate limit reached",
-          isDailyQuota ? "Daily Gemini API quota reached for this key. Please retry after quota resets or use a key with higher quota." : "Gemini rate limit reached. Please try again shortly."
+          502,
+          "AI generation failed",
+          `Could not generate response from Gemini API: ${message}`
         );
       }
-      const waitMs = (isVercel ? 600 : 1e3) * 2 ** attempt;
-      const hasBudget = !deadlineMs || Date.now() + waitMs + 5e3 < deadlineMs;
-      if (status >= 500 && attempt < maxRetries - 1 && hasBudget) {
-        await new Promise((r) => setTimeout(r, waitMs));
-        continue;
-      }
-      throw new ServiceError(
-        502,
-        "AI generation failed",
-        `Could not generate response from Gemini API: ${message}`
-      );
     }
   }
   throw new ServiceError(
@@ -1458,7 +1490,8 @@ CHUNK_INDEX: ${idx + 1}/${chunks.length}
 LECTURE_CONTENT:
 ${chunk}`,
           CHUNK_EXTRACT_JSON_SCHEMA,
-          deadlineMs
+          deadlineMs,
+          1400
         )
       )
     );
@@ -1481,8 +1514,9 @@ ${chunk}`,
     workingText = intermediateNotes.join("\n\n");
   }
   const langGuidance = languageStyleGuidance(targetLanguage);
-  const lengthInstruction = summaryLength === "short" ? "MODE: SHORT SUMMARY (5 Important Points).\n- In 'summary_text': Start with a brief '## Main Topic' (localized in the target language) followed by EXACTLY 5 clear, numbered important points ('1. ' through '5. ').\n- In 'key_points': Return EXACTLY 5 concise, high-impact exam revision points spanning the lecture." : "MODE: DETAILED SUMMARY (Topic-Wise Explanation).\n- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings, '### ' subheadings, numbered points ('1. '), and bullet points ('- ') for definitions, formulas, and examples.\n- In 'key_points': Return 8 to 12 high-yield examination revision points across every topic.";
-  const glossaryInstruction = includeGlossary ? "Extract 5 to 12 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' (each with term_en, meaning_si, meaning_ta, explanation). Exclude generic slide headings and course codes." : "Return 'glossary' as an empty list [].";
+  const lengthInstruction = summaryLength === "short" ? "MODE: SHORT SUMMARY (5 Important Points).\n- In 'summary_text': Start with a brief '## Main Topic' (localized in the target language) followed by EXACTLY 5 concise, numbered important points ('1. ' through '5. ').\n- In 'key_points': Return EXACTLY 5 concise, high-impact exam revision points spanning the lecture." : "MODE: DETAILED SUMMARY (Concise Topic-Wise Explanation).\n- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings and concise bullet points ('- ') covering core definitions, key comparisons, formulas, and examples (keep each bullet crisp and exam-focused \u2014 no filler paragraphs).\n- In 'key_points': Return 6 to 10 crisp, high-yield exam revision points across every topic.";
+  const glossaryInstruction = includeGlossary ? "Extract 5 to 8 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' (each with term_en, meaning_si in Sinhala Unicode, meaning_ta in Tamil Unicode, and a brief 1-sentence explanation). Exclude generic slide headings, names, and course codes." : "Return 'glossary' as an empty list [].";
+  const summaryMaxTokens = summaryLength === "short" ? 2200 : 4096;
   let finalRes = await generateJson(
     `You are LectureMind, a specialized academic study assistant for Sri Lankan university students.
 TARGET_LANGUAGE: ${targetLanguage}
@@ -1498,17 +1532,19 @@ INCLUDE_GLOSSARY: ${includeGlossary}
 LECTURE_CONTENT:
 ${workingText}`,
     SUMMARY_JSON_SCHEMA,
-    deadlineMs
+    deadlineMs,
+    summaryMaxTokens
   );
   totalPromptTokens += finalRes.promptTokens;
   totalCompletionTokens += finalRes.completionTokens;
-  if (finalRes.provider === "gemini" && (targetLanguage === "Tamil" || targetLanguage === "Sinhala") && !matchesTargetLanguageScript(String(finalRes.data.summary_text || ""), targetLanguage) && (!deadlineMs || Date.now() + 8e3 < deadlineMs)) {
+  if (finalRes.provider === "gemini" && (targetLanguage === "Tamil" || targetLanguage === "Sinhala") && !matchesTargetLanguageScript(String(finalRes.data.summary_text || ""), targetLanguage) && (!deadlineMs || Date.now() + 2e4 < deadlineMs)) {
     const initialPoints = Array.isArray(finalRes.data.key_points) ? finalRes.data.key_points.map((p) => String(p).trim()).filter(Boolean) : [];
     const retryRes = await translateSummaryToLanguage({
       summaryText: String(finalRes.data.summary_text || ""),
       keyPoints: initialPoints,
       targetLanguage,
-      summaryLength
+      summaryLength,
+      deadlineMs
     });
     totalPromptTokens += retryRes.promptTokens;
     totalCompletionTokens += retryRes.completionTokens;
@@ -1528,16 +1564,13 @@ ${workingText}`,
   if (summaryLength === "short" && rawPoints.length > 5) rawPoints = rawPoints.slice(0, 5);
   else if (summaryLength === "medium" && rawPoints.length > 10) rawPoints = rawPoints.slice(0, 10);
   cleanedData.key_points = rawPoints;
-  if (includeGlossary) {
-    if (Array.isArray(cleanedData.glossary)) {
-      cleanedData.glossary = filterGlossaryItems(
-        cleanedData.glossary,
-        lectureText,
-        sourceLanguage === "English"
-      );
-    } else {
-      cleanedData.glossary = [];
-    }
+  const rawGlossary = finalRes.data.glossary;
+  if (includeGlossary && Array.isArray(rawGlossary)) {
+    cleanedData.glossary = filterGlossaryItems(
+      rawGlossary,
+      lectureText,
+      sourceLanguage === "English"
+    );
   } else {
     cleanedData.glossary = [];
   }
@@ -1551,18 +1584,14 @@ ${workingText}`,
   };
 }
 async function translateSummaryToLanguage(params) {
-  const { summaryText, keyPoints, targetLanguage, sourceText, summaryLength = "detailed" } = params;
+  const { summaryText, keyPoints, targetLanguage, summaryLength = "detailed", deadlineMs } = params;
+  const activeDeadline = deadlineMs ?? ("1" ? Date.now() + 5e4 : void 0);
   const langGuidance = languageStyleGuidance(targetLanguage);
   const systemPrompt = `You are LectureMind's multilingual academic translator. Translate the provided structured lecture summary and exam revision key points accurately into ${targetLanguage}.
 1. ${langGuidance}
 2. Preserve the EXACT Markdown structure of 'summary_text'.
 3. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).`;
   const joinedPoints = keyPoints.map((pt, idx) => `${idx + 1}. ${pt}`).join("\n");
-  const trimmedSource = sourceText ? sourceText.slice(0, 25e3) : "";
-  const sourceBlock = trimmedSource ? `
-
-ORIGINAL_SOURCE:
-${trimmedSource}` : "";
   const userPrompt = `TASK_TYPE: TRANSLATE_SUMMARY
 TARGET_LANGUAGE: ${targetLanguage}
 SUMMARY_LENGTH: ${summaryLength}
@@ -1571,8 +1600,8 @@ Summary:
 ${summaryText}
 
 Key points:
-${joinedPoints}${sourceBlock}`;
-  return generateJson(systemPrompt, userPrompt, TRANSLATE_JSON_SCHEMA);
+${joinedPoints}`;
+  return generateJson(systemPrompt, userPrompt, TRANSLATE_JSON_SCHEMA, activeDeadline, 3e3);
 }
 async function translateSinhalaMessageForStudent(sinhalaMessage) {
   const systemPrompt = "You are LectureMind's Sinhala-to-Tamil campus communication helper for Tamil-speaking university students. Given a Sinhala message from a classmate or lecturer, return strict JSON with:\n- tamil_meaning: natural Tamil translation\n- suggested_sinhala_reply: polite, natural Sinhala reply\n- reply_tamil_pronunciation: how to pronounce the Sinhala reply written clearly in Tamil script.";
@@ -1604,7 +1633,8 @@ ${summaryText.slice(0, 6e3)}
 
 LECTURE_CONTENT:
 ${lectureText.slice(0, 28e3)}`;
-  const res = await generateJson(systemPrompt, userPrompt);
+  const activeDeadline = "1" ? Date.now() + 5e4 : void 0;
+  const res = await generateJson(systemPrompt, userPrompt, void 0, activeDeadline, 2600);
   return { kit: sanitizeQuickRevisionData(res.data), res };
 }
 async function transcribeAudioWithGemini(audioBytes, mimeType) {
@@ -1615,23 +1645,31 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
       message: "Optional audio validated. Configure GEMINI_API_KEY in Settings > Secrets to transcribe audio automatically, or paste/upload notes directly."
     };
   }
+  const isVercel = Boolean("1");
+  const timeoutMs = isVercel ? 45e3 : 9e4;
   try {
     const audioAi = getAudioAiClient();
-    const interaction = await audioAi.interactions.create({
-      model: "gemini-3.5-transcribe",
-      input: [
-        {
-          type: "audio",
-          data: audioBytes.toString("base64"),
-          mime_type: mimeType
-        },
-        {
-          type: "text",
-          text: "Transcribe this university lecture audio recording accurately in its spoken language(s) (Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly."
-        }
-      ],
-      store: false
-    });
+    const interaction = await audioAi.interactions.create(
+      {
+        model: "gemini-3.5-transcribe",
+        input: [
+          {
+            type: "audio",
+            data: audioBytes.toString("base64"),
+            mime_type: mimeType
+          },
+          {
+            type: "text",
+            text: "Transcribe this university lecture audio recording accurately in its spoken language(s) (Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly."
+          }
+        ],
+        store: false
+      },
+      {
+        timeout: timeoutMs,
+        maxRetries: 0
+      }
+    );
     const txt = (interaction.output_text || "").trim();
     if (txt) {
       return { transcribedText: txt, message: "Full audio transcribed successfully." };
@@ -1642,13 +1680,31 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const status = typeof err?.status === "number" ? err.status : 500;
+    const isQuota = status === 429 || /per day|daily|quota|rate limit/i.test(message);
+    const isTimeout = /timed? out|timeout|aborted/i.test(message);
+    if (isQuota) {
+      return {
+        transcribedText: null,
+        errorCode: "quota",
+        message: "Daily Gemini API quota reached for audio transcription. Please retry after quota resets or use a key with higher quota."
+      };
+    }
+    if (isTimeout) {
+      return {
+        transcribedText: null,
+        errorCode: "timeout",
+        message: "Audio transcription timed out for this clip. Please retry in a moment."
+      };
+    }
     return {
       transcribedText: null,
+      errorCode: "error",
       message: `Audio validated, but transcription could not complete: ${message}`
     };
   }
 }
-var SUMMARY_JSON_SCHEMA, TRANSLATE_JSON_SCHEMA, CHUNK_EXTRACT_JSON_SCHEMA, MAX_PARALLEL_CHUNKS, ServiceError, cachedAi, cachedAudioAi;
+var SUMMARY_JSON_SCHEMA, PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, TRANSLATE_JSON_SCHEMA, CHUNK_EXTRACT_JSON_SCHEMA, MAX_PARALLEL_CHUNKS, ServiceError, cachedAi, cachedAudioAi;
 var init_aiService = __esm({
   "server/aiService.ts"() {
     init_glossaryKb();
@@ -1674,6 +1730,8 @@ var init_aiService = __esm({
       },
       required: ["summary_text", "key_points", "glossary"]
     };
+    PRIMARY_GEMINI_MODEL = "gemini-helium";
+    FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite";
     TRANSLATE_JSON_SCHEMA = {
       type: "object",
       properties: {
@@ -1889,8 +1947,9 @@ async function extractLectureFile(file) {
       pageCount = result.totalPages || 0;
       perPageTexts = Array.isArray(result.text) ? result.text : [String(result.text || "")];
     } finally {
-      if (typeof pdf.destroy === "function") {
-        await pdf.destroy().catch(() => void 0);
+      const destroyFn = pdf.destroy;
+      if (typeof destroyFn === "function") {
+        await destroyFn.call(pdf).catch(() => void 0);
       }
     }
   } catch (err) {
@@ -1950,14 +2009,15 @@ async function validateOptionalAudio(file) {
   }
   const cleanExt = ext.replace(/^\./, "");
   const mimeType = AUDIO_MIME_MAP[cleanExt] || (contentType.startsWith("audio/") ? contentType.split(";")[0].trim() : "audio/mpeg");
-  const { transcribedText, message } = await transcribeAudioWithGemini(file.buffer, mimeType);
+  const { transcribedText, message, errorCode } = await transcribeAudioWithGemini(file.buffer, mimeType);
   return {
     filename,
     file_size_bytes: sizeBytes,
     suggested_title: suggestTitle(filename),
     status: transcribedText ? "transcribed" : "attached_optional",
     transcribed_text: transcribedText,
-    message
+    message,
+    ...errorCode ? { error_code: errorCode } : {}
   };
 }
 var ALLOWED_DOC_EXTENSIONS, ALLOWED_AUDIO_EXTENSIONS, AUDIO_MIME_MAP;
@@ -2568,7 +2628,7 @@ function createApp() {
   app.post(
     "/api/v1/lectures/audio-optional",
     requireAuth,
-    rateLimit("lecture_audio", 15, 300),
+    rateLimit("lecture_audio", 60, 300),
     upload.single("file"),
     async (req, res, next) => {
       try {

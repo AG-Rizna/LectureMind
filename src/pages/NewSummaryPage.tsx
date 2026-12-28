@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import DisclaimerBanner from '../components/DisclaimerBanner';
 import Toast, { type ToastMessage } from '../components/Toast';
 import { extractLectureFileInBrowser } from '../utils/clientDocumentExtractor';
+import { splitAudioFileForUpload } from '../utils/clientAudioSplitter';
 
 const SERVERLESS_SAFE_UPLOAD_BYTES = 4 * 1024 * 1024;
 const MAX_LECTURE_CHARS = 150000;
@@ -69,7 +70,9 @@ export default function NewSummaryPage() {
   const [selectedFile, setSelectedFile] = useState<SelectedFileMeta | null>(null);
   const [audioFile, setAudioFile] = useState<string | null>(null);
   const [audioNote, setAudioNote] = useState('');
+  const [audioStatus, setAudioStatus] = useState<'ok' | 'partial' | 'error'>('ok');
   const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [audioProgress, setAudioProgress] = useState('');
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [extracting, setExtracting] = useState(false);
@@ -134,45 +137,125 @@ export default function NewSummaryPage() {
       setError('Audio file exceeds the 50 MB limit.');
       return;
     }
-    const isHostedDeployment =
-      typeof window !== 'undefined' &&
-      /\.vercel\.app$/i.test(window.location.hostname);
-    if (isHostedDeployment && file.size > SERVERLESS_SAFE_UPLOAD_BYTES) {
-      setError(
-        'Audio files over 4 MB exceed the hosting upload limit on Vercel. Please upload a shorter/compressed audio clip (under 4 MB) or upload a PDF, DOCX, or TXT file instead.',
-      );
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append('file', file);
     setUploadingAudio(true);
+    setAudioProgress('Preparing audio...');
+    setUploadProgress(5);
     try {
-      const { data } = await api.post('/lectures/audio-optional', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        timeout: 240000,
+      const chunks = await splitAudioFileForUpload(file, {
+        onStatus: (msg) => setAudioProgress(msg),
       });
-      setAudioFile(file.name);
-      setAudioNote(data.message);
-      if (!title.trim() && data.suggested_title) {
-        setTitle(data.suggested_title);
+
+      const transcripts: string[] = [];
+      let suggestedTitle = '';
+      let lastMessage = '';
+      let failedParts = 0;
+      let stoppedForQuota = false;
+
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
+        setAudioProgress(
+          chunks.length > 1
+            ? `Transcribing part ${i + 1} of ${chunks.length}...`
+            : 'Transcribing audio...',
+        );
+        setUploadProgress(Math.max(10, Math.round((i / chunks.length) * 100)));
+
+        const formData = new FormData();
+        formData.append('file', chunk);
+
+        try {
+          const { data } = await api.post('/lectures/audio-optional', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            timeout: 120000,
+          });
+          if (!suggestedTitle && data.suggested_title) {
+            suggestedTitle = data.suggested_title;
+          }
+          if (data.message) {
+            lastMessage = data.message;
+          }
+          if (data.transcribed_text) {
+            transcripts.push(String(data.transcribed_text).trim());
+          } else {
+            failedParts += 1;
+            if (data.error_code === 'quota') {
+              stoppedForQuota = true;
+              break;
+            }
+          }
+        } catch (chunkErr) {
+          failedParts += 1;
+          lastMessage = getErrorMessage(chunkErr, 'Could not process audio clip.');
+          if (/quota|rate limit/i.test(lastMessage)) {
+            stoppedForQuota = true;
+            break;
+          }
+        }
+
+        setUploadProgress(Math.round(((i + 1) / chunks.length) * 100));
       }
-      if (data.transcribed_text) {
-        const nextText = lectureText.trim()
-          ? `${lectureText.trim()}\n\n--- Audio Transcription ---\n${data.transcribed_text}`
-          : data.transcribed_text;
-        setLectureText(nextText);
+
+      const combinedTranscript = transcripts.filter(Boolean).join('\n\n').trim();
+      setAudioFile(file.name);
+
+      if (!title.trim()) {
+        const fallbackTitle =
+          suggestedTitle ||
+          file.name
+            .replace(/\.[^.]+$/, '')
+            .replace(/[_-]+/g, ' ')
+            .trim();
+        if (fallbackTitle) {
+          setTitle(fallbackTitle);
+        }
+      }
+
+      if (combinedTranscript) {
+        setLectureText((prev) =>
+          prev.trim()
+            ? `${prev.trim()}\n\n--- Audio Transcription ---\n${combinedTranscript}`
+            : combinedTranscript,
+        );
         setExtractWarning('');
         setLowTextBaseline('');
-        await runCostEstimate(nextText);
-        setToast({ type: 'success', message: 'Full audio transcribed and added below.' });
+
+        if (failedParts === 0) {
+          const note =
+            chunks.length > 1
+              ? `Transcribed all ${chunks.length} parts successfully.`
+              : lastMessage || 'Full audio transcribed successfully.';
+          setAudioStatus('ok');
+          setAudioNote(note);
+          setToast({
+            type: 'success',
+            message:
+              chunks.length > 1
+                ? `Audio split into ${chunks.length} parts, transcribed, and added below.`
+                : 'Full audio transcribed and added below.',
+          });
+        } else {
+          const note = `Transcribed ${transcripts.length} of ${chunks.length} parts.${lastMessage ? ` ${lastMessage}` : ''}`;
+          setAudioStatus('partial');
+          setAudioNote(note);
+          setError(note);
+        }
+      } else if (failedParts > 0 || stoppedForQuota) {
+        const msg = lastMessage || 'Could not transcribe this audio file right now.';
+        setAudioStatus('error');
+        setAudioNote(msg);
+        setError(msg);
       } else {
+        setAudioStatus('ok');
+        setAudioNote(lastMessage || 'Optional audio attached.');
         setToast({ type: 'success', message: 'Optional audio attached.' });
       }
     } catch (err) {
       setError(getErrorMessage(err, 'Could not process audio file.'));
     } finally {
       setUploadingAudio(false);
+      setAudioProgress('');
+      setUploadProgress(0);
+      if (audioInputRef.current) audioInputRef.current.value = '';
     }
   };
 
@@ -304,6 +387,7 @@ export default function NewSummaryPage() {
   const clearAudio = () => {
     setAudioFile(null);
     setAudioNote('');
+    setAudioStatus('ok');
     if (audioInputRef.current) audioInputRef.current.value = '';
   };
 
@@ -453,11 +537,13 @@ export default function NewSummaryPage() {
                   className="btn-glass px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5"
                 >
                   <Music className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <span>{uploadingAudio ? 'Transcribing audio...' : 'Optional audio'}</span>
+                  <span>
+                    {uploadingAudio ? audioProgress || 'Transcribing audio...' : 'Optional audio'}
+                  </span>
                 </button>
               </div>
 
-              {extracting && uploadProgress > 0 && (
+              {(extracting || uploadingAudio) && uploadProgress > 0 && (
                 <div className="mt-4 max-w-xs mx-auto">
                   <div className="h-1.5 rounded-full bg-[#CFFAFE] overflow-hidden">
                     <div
@@ -488,7 +574,15 @@ export default function NewSummaryPage() {
               )}
 
               {audioFile && (
-                <div className="mt-2.5 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-100 border border-emerald-300 text-xs text-emerald-800 font-medium">
+                <div
+                  className={`mt-2.5 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium ${
+                    audioStatus === 'error'
+                      ? 'bg-rose-50 border-rose-300 text-rose-800'
+                      : audioStatus === 'partial'
+                        ? 'bg-amber-50 border-amber-300 text-amber-900'
+                        : 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                  }`}
+                >
                   <Music className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {audioFile}: {audioNote}
@@ -497,7 +591,7 @@ export default function NewSummaryPage() {
                     type="button"
                     onClick={clearAudio}
                     aria-label="Remove audio attachment"
-                    className="hover:text-emerald-950 ml-1"
+                    className="opacity-75 hover:opacity-100 ml-1"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>

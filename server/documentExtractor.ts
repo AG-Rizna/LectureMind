@@ -331,7 +331,7 @@ export async function validateOptionalAudio(file: {
     AUDIO_MIME_MAP[cleanExt] ||
     (contentType.startsWith('audio/') ? contentType.split(';')[0].trim() : 'audio/mpeg');
 
-  const { transcribedText, message } = await transcribeAudioWithGemini(file.buffer, mimeType);
+  const { transcribedText, message, errorCode } = await transcribeAudioWithGemini(file.buffer, mimeType);
   return {
     filename,
     file_size_bytes: sizeBytes,
@@ -339,5 +339,6 @@ export async function validateOptionalAudio(file: {
     status: transcribedText ? 'transcribed' : 'attached_optional',
     transcribed_text: transcribedText,
     message,
+    ...(errorCode ? { error_code: errorCode } : {}),
   };
 }
