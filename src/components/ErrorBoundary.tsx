@@ -23,7 +23,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F2FAFA] text-[#172B3A] flex items-center justify-center p-6">
+        <div className="min-h-screen bg-[#F2F7FA] text-[#172B3A] flex items-center justify-center p-6">
           <div className="lm-card rounded-2xl max-w-md w-full p-8 text-center space-y-4">
             <div className="flex justify-center">
               <BrandMark size="lg" />

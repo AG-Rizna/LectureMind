@@ -66,7 +66,7 @@ export default function RevisionLibraryPage() {
     <div>
       <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#087F8C]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#1B7AC8]">
             Study Archive
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#172B3A]">
@@ -99,7 +99,7 @@ export default function RevisionLibraryPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <div
-            className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC]"
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EAF3F9] p-1 border border-[#CFE2EC]"
             role="group"
             aria-label="Filter by language"
           >
@@ -126,8 +126,8 @@ export default function RevisionLibraryPage() {
             onClick={() => setSavedOnly((prev) => !prev)}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors min-h-[38px] ${
               savedOnly
-                ? 'bg-[#E8F6F6] text-[#087F8C] border-[#087F8C]'
-                : 'bg-white text-[#64748B] border-[#DCEEEE] hover:text-[#172B3A]'
+                ? 'bg-[#EAF4FC] text-[#1B7AC8] border-[#1B7AC8]'
+                : 'bg-white text-[#64748B] border-[#D6E6EE] hover:text-[#172B3A]'
             }`}
           >
             <BookmarkCheck className="w-3.5 h-3.5" />
@@ -147,12 +147,12 @@ export default function RevisionLibraryPage() {
 
       {loading ? (
         <div className="py-16 flex flex-col items-center text-[#64748B]">
-          <Loader2 className="w-6 h-6 animate-spin text-[#087F8C] mb-2" />
+          <Loader2 className="w-6 h-6 animate-spin text-[#1B7AC8] mb-2" />
           <p className="text-sm">Loading revision library...</p>
         </div>
       ) : items.length === 0 ? (
         <div className="lm-card rounded-2xl p-10 text-center lm-fade-up">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#087F8C] to-[#45C6C8] text-white flex items-center justify-center mx-auto mb-3.5 shadow-[0_8px_18px_-6px_rgba(8,127,140,0.4)]">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1B7AC8] to-[#22B89A] text-white flex items-center justify-center mx-auto mb-3.5 shadow-[0_8px_18px_-6px_rgba(37, 124, 224,0.4)]">
             <BookOpen className="w-5 h-5" />
           </div>
           <h2 className="text-base font-bold text-[#172B3A]">
@@ -201,23 +201,23 @@ export default function RevisionLibraryPage() {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B] tabular-nums">
-                    <span className="font-semibold text-[#087F8C] truncate">
+                    <span className="font-semibold text-[#1B7AC8] truncate">
                       {languagesText}
                       {item.is_saved_to_library ? ' · Saved' : ''}
                     </span>
                     <span className="shrink-0">{formattedDate}</span>
                   </div>
 
-                  <h2 className="mt-3 text-base font-bold text-[#172B3A] group-hover:text-[#087F8C] transition-colors line-clamp-2">
+                  <h2 className="mt-3 text-base font-bold text-[#172B3A] group-hover:text-[#1B7AC8] transition-colors line-clamp-2">
                     {item.title}
                   </h2>
                   <p className="mt-1.5 text-xs text-[#64748B]">{metaLine}</p>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-[#EAF3F3] flex items-center justify-between gap-2">
+                <div className="mt-5 pt-3 border-t border-[#E3EEF4] flex items-center justify-between gap-2">
                   <Link
                     to={`/summary/${item.summary_id}`}
-                    className="text-xs font-semibold text-[#087F8C] hover:text-[#172B3A] transition-colors"
+                    className="text-xs font-semibold text-[#1B7AC8] hover:text-[#172B3A] transition-colors"
                   >
                     Open summary →
                   </Link>

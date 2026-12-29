@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 
 export function AuthLoadingScreen() {
   return (
-    <div className="min-h-screen bg-[#F2FAFA] flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#F2F7FA] flex items-center justify-center p-6">
       <div className="flex flex-col items-center gap-3">
         <BrandMark size="lg" />
         <p className="text-sm text-[#64748B] font-medium">Checking your session...</p>

@@ -13,8 +13,8 @@ export default function BrandMark({
     <span
       className={`${sizeClass} inline-flex items-center justify-center shrink-0 transition-transform duration-200 hover:scale-105 ${
         inverted
-          ? 'bg-white/15 border border-white/25 text-white shadow-[0_6px_16px_-6px_rgba(6,44,50,0.4)]'
-          : 'bg-gradient-to-br from-[#066B76] via-[#087F8C] to-[#0E9AA7] text-white shadow-[0_4px_12px_-4px_rgba(8,127,140,0.45)]'
+          ? 'bg-white/18 border border-white/28 text-white shadow-[0_6px_16px_-6px_rgba(16,38,92,0.42)]'
+          : 'bg-gradient-to-br from-[#5B52E8] via-[#2A82DC] to-[#18B98E] text-white shadow-[0_5px_14px_-4px_rgba(76,84,228,0.42)]'
       }`}
       aria-hidden="true"
     >
@@ -27,7 +27,7 @@ export default function BrandMark({
         />
         <path
           d="M19.5 6.5C19.5 5.4 18.6 4.5 17.5 4.5H15C13.9 4.5 13 5.4 13 6.5V19.5C13.7 18.9 14.6 18.5 15.6 18.5H17.5C18.6 18.5 19.5 17.6 19.5 16.5V6.5Z"
-          stroke={inverted ? '#B8ECEB' : '#45C6C8'}
+          stroke={inverted ? '#B9F5E8' : '#A9F2E4'}
           strokeWidth="1.9"
           strokeLinejoin="round"
         />

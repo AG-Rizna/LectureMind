@@ -54,13 +54,13 @@ export default function GlossaryCard({
       )}
 
       {filtered.length === 0 ? (
-        <p className="text-xs text-[#64748B] py-6 text-center bg-[#F7FCFC] rounded-xl border border-[#E2F0F0]">
+        <p className="text-xs text-[#64748B] py-6 text-center bg-[#F4F9FC] rounded-xl border border-[#E2EDF4]">
           {terms.length === 0
             ? 'No technical glossary terms were generated for this lecture.'
             : 'No glossary terms match your filter.'}
         </p>
       ) : (
-        <div className="divide-y divide-[#EAF3F3]">
+        <div className="divide-y divide-[#E3EEF4]">
           {filtered.map((item, idx) => {
             const isExpanded = expandedIndex === idx;
             return (
@@ -70,11 +70,11 @@ export default function GlossaryCard({
                   onClick={() => setExpandedIndex(isExpanded ? null : idx)}
                   className="w-full text-left flex items-start justify-between gap-2 group"
                 >
-                  <span className="text-sm font-semibold text-[#172B3A] group-hover:text-[#087F8C] transition-colors">
+                  <span className="text-sm font-semibold text-[#172B3A] group-hover:text-[#1B7AC8] transition-colors">
                     {item.term_en}
                   </span>
                   {item.explanation && (
-                    <span className="text-[#64748B] group-hover:text-[#087F8C] mt-0.5 shrink-0 transition-colors">
+                    <span className="text-[#64748B] group-hover:text-[#1B7AC8] mt-0.5 shrink-0 transition-colors">
                       {isExpanded ? (
                         <ChevronUp className="w-4 h-4" />
                       ) : (
@@ -85,7 +85,7 @@ export default function GlossaryCard({
                 </button>
                 <div className="mt-2 space-y-1.5">
                   <div className="flex items-start gap-2">
-                    <span className="inline-flex items-center justify-center w-6 py-0.5 rounded text-[10px] font-bold bg-[#E6F2FA] text-[#0C5A8A] shrink-0 mt-0.5">
+                    <span className="inline-flex items-center justify-center w-6 py-0.5 rounded text-[10px] font-bold bg-[#E6F2FA] text-[#1E5CB8] shrink-0 mt-0.5">
                       SI
                     </span>
                     <span className="text-xs text-[#172B3A] leading-[1.7] font-sinhala">
@@ -93,7 +93,7 @@ export default function GlossaryCard({
                     </span>
                   </div>
                   <div className="flex items-start gap-2">
-                    <span className="inline-flex items-center justify-center w-6 py-0.5 rounded text-[10px] font-bold bg-[#E5F6F5] text-[#087F8C] shrink-0 mt-0.5">
+                    <span className="inline-flex items-center justify-center w-6 py-0.5 rounded text-[10px] font-bold bg-[#EBF5FB] text-[#1B7AC8] shrink-0 mt-0.5">
                       TA
                     </span>
                     <span className="text-xs text-[#172B3A] leading-[1.7] font-tamil">
@@ -102,7 +102,7 @@ export default function GlossaryCard({
                   </div>
                 </div>
                 {isExpanded && item.explanation && (
-                  <p className="mt-2.5 text-xs text-[#475569] bg-[#F7FCFC] border border-[#E2F0F0] rounded-xl p-3 leading-relaxed">
+                  <p className="mt-2.5 text-xs text-[#475569] bg-[#F4F9FC] border border-[#E2EDF4] rounded-xl p-3 leading-relaxed lm-expand-in">
                     {item.explanation}
                   </p>
                 )}

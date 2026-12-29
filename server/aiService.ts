@@ -3,6 +3,7 @@ import { filterGlossaryItems } from './glossaryKb.ts';
 import {
   chunkText,
   demoGenerateJson,
+  matchesSummaryVersionScript,
   matchesTargetLanguageScript,
   sanitizeQuickRevisionData,
   type LLMResult,
@@ -147,6 +148,7 @@ async function generateJson(
   schema?: Record<string, unknown>,
   deadlineMs?: number,
   maxOutputTokens = 3200,
+  preferFallback = false,
 ): Promise<LLMResult> {
   const { provider, model } = getActiveProviderInfo();
   if (provider === 'demo') {
@@ -156,7 +158,11 @@ async function generateJson(
   const ai = getAiClient();
   const isVercel = Boolean(process.env.VERCEL);
   const candidateModels =
-    model === PRIMARY_GEMINI_MODEL ? [PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL] : [model];
+    model === PRIMARY_GEMINI_MODEL
+      ? preferFallback
+        ? [FALLBACK_GEMINI_MODEL, PRIMARY_GEMINI_MODEL]
+        : [PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]
+      : [model];
   let lastError: unknown = null;
 
   for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
@@ -313,8 +319,9 @@ function languageStyleGuidance(targetLanguage: string): string {
     );
   }
   return (
-    "Write BOTH 'summary_text' AND EVERY item in 'key_points' in Simple English: clear, direct, student-friendly " +
-    'academic sentences that explain complex ideas simply without losing technical precision. Preserve all ' +
+    "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in Simple English ONLY " +
+    '(Latin English alphabet — NEVER return Tamil or Sinhala script sentences). Use clear, direct, student-friendly ' +
+    'academic English sentences that explain complex ideas simply without losing technical precision. Preserve all ' +
     'technical terms, mathematical formulas, equations, symbols, and concrete examples from the lecture verbatim.'
   );
 }
@@ -395,7 +402,10 @@ export async function generateStructuredSummary(params: {
     : "Return 'glossary' as an empty list [].";
 
   // Single combined request keeps daily API quota usage to 1 call per summary while thinking_level: 'minimal' keeps it fast.
-  const summaryMaxTokens = summaryLength === 'short' ? 2200 : 4096;
+  // Indic Unicode (Tamil/Sinhala) uses ~2.5x more tokens than English; give generous room to avoid mid-JSON truncation.
+  const isIndicTarget = targetLanguage === 'Tamil' || targetLanguage === 'Sinhala';
+  const summaryMaxTokens =
+    summaryLength === 'short' ? (isIndicTarget ? 2800 : 2200) : isIndicTarget ? 5600 : 4096;
   let finalRes = await generateJson(
     'You are LectureMind, a specialized academic study assistant for Sri Lankan university students.\n' +
       `TARGET_LANGUAGE: ${targetLanguage}\n${langGuidance}\n${lengthInstruction}\n${glossaryInstruction}\n` +
@@ -409,17 +419,18 @@ export async function generateStructuredSummary(params: {
   totalPromptTokens += finalRes.promptTokens;
   totalCompletionTokens += finalRes.completionTokens;
 
+  const initialPoints = Array.isArray(finalRes.data.key_points)
+    ? finalRes.data.key_points.map((p) => String(p).trim()).filter(Boolean)
+    : [];
+  const initialSummaryText = String(finalRes.data.summary_text || '');
+
   if (
     finalRes.provider === 'gemini' &&
-    (targetLanguage === 'Tamil' || targetLanguage === 'Sinhala') &&
-    !matchesTargetLanguageScript(String(finalRes.data.summary_text || ''), targetLanguage) &&
-    (!deadlineMs || Date.now() + 20_000 < deadlineMs)
+    !matchesSummaryVersionScript(initialSummaryText, initialPoints, targetLanguage) &&
+    (!deadlineMs || Date.now() + 18_000 < deadlineMs)
   ) {
-    const initialPoints = Array.isArray(finalRes.data.key_points)
-      ? finalRes.data.key_points.map((p) => String(p).trim()).filter(Boolean)
-      : [];
     const retryRes = await translateSummaryToLanguage({
-      summaryText: String(finalRes.data.summary_text || ''),
+      summaryText: initialSummaryText,
       keyPoints: initialPoints,
       targetLanguage,
       summaryLength,
@@ -427,13 +438,17 @@ export async function generateStructuredSummary(params: {
     });
     totalPromptTokens += retryRes.promptTokens;
     totalCompletionTokens += retryRes.completionTokens;
-    if (matchesTargetLanguageScript(String(retryRes.data.summary_text || ''), targetLanguage)) {
+    const retryText = String(retryRes.data.summary_text || '').trim();
+    const retryPoints = Array.isArray(retryRes.data.key_points)
+      ? retryRes.data.key_points.map((p) => String(p).trim()).filter(Boolean)
+      : [];
+    if (matchesTargetLanguageScript(retryText, targetLanguage)) {
       finalRes = {
         ...finalRes,
         data: {
           ...finalRes.data,
-          summary_text: retryRes.data.summary_text,
-          key_points: retryRes.data.key_points,
+          summary_text: retryText,
+          key_points: retryPoints.length > 0 ? retryPoints : initialPoints,
         },
       };
     }
@@ -476,22 +491,116 @@ export async function translateSummaryToLanguage(params: {
   summaryLength?: string;
   deadlineMs?: number;
 }): Promise<LLMResult> {
-  const { summaryText, keyPoints, targetLanguage, summaryLength = 'detailed', deadlineMs } = params;
+  const {
+    summaryText,
+    keyPoints,
+    targetLanguage,
+    sourceText,
+    summaryLength = 'detailed',
+    deadlineMs,
+  } = params;
   const activeDeadline = deadlineMs ?? (process.env.VERCEL ? Date.now() + 50_000 : undefined);
   const langGuidance = languageStyleGuidance(targetLanguage);
-  const systemPrompt =
-    'You are LectureMind\'s multilingual academic translator. Translate the provided structured lecture summary ' +
-    `and exam revision key points accurately into ${targetLanguage}.\n` +
-    `1. ${langGuidance}\n` +
-    "2. Preserve the EXACT Markdown structure of 'summary_text'.\n" +
-    '3. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).';
+  const isIndicTarget = targetLanguage === 'Tamil' || targetLanguage === 'Sinhala';
+  const maxTokens = isIndicTarget ? 4800 : 3400;
 
+  const baseSystemPrompt =
+    "You are LectureMind's multilingual academic translator. Translate the provided structured lecture summary " +
+    `and EVERY exam revision key point accurately into ${targetLanguage}.\n` +
+    `1. ${langGuidance}\n` +
+    "2. Preserve the EXACT Markdown structure ('## ' headings, numbered lists, bullet lists, bold terms, formulas) of 'summary_text'.\n" +
+    "3. Translate EVERY item in 'key_points' into the same target language — keep the exact same number of points.\n" +
+    '4. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).';
+
+  const cleanedSummary = String(summaryText || '').trim();
+  const fallbackBody = cleanedSummary.length >= 40 ? cleanedSummary : String(sourceText || '').slice(0, 12000).trim();
   const joinedPoints = keyPoints.map((pt, idx) => `${idx + 1}. ${pt}`).join('\n');
   const userPrompt =
     `TASK_TYPE: TRANSLATE_SUMMARY\nTARGET_LANGUAGE: ${targetLanguage}\nSUMMARY_LENGTH: ${summaryLength}\n` +
-    `LECTURE_CONTENT:\nSummary:\n${summaryText}\n\nKey points:\n${joinedPoints}`;
+    `LECTURE_CONTENT:\nSummary:\n${fallbackBody}\n\nKey points:\n${joinedPoints}`;
 
-  return generateJson(systemPrompt, userPrompt, TRANSLATE_JSON_SCHEMA, activeDeadline, 3000);
+  let result = await generateJson(
+    baseSystemPrompt,
+    userPrompt,
+    TRANSLATE_JSON_SCHEMA,
+    activeDeadline,
+    maxTokens,
+  );
+
+  if (result.provider !== 'gemini') {
+    return result;
+  }
+
+  let outText = String(result.data.summary_text || '').trim();
+  let outPoints = Array.isArray(result.data.key_points)
+    ? result.data.key_points.map((p) => String(p).trim()).filter(Boolean)
+    : [];
+
+  if (
+    !matchesSummaryVersionScript(outText, outPoints, targetLanguage) &&
+    (!activeDeadline || Date.now() + 14_000 < activeDeadline)
+  ) {
+    const scriptRule =
+      targetLanguage === 'Tamil'
+        ? 'OUTPUT MUST BE WRITTEN IN TAMIL UNICODE SCRIPT (தமிழ்). Do NOT leave sentences in English or Sinhala.'
+        : targetLanguage === 'Sinhala'
+          ? 'OUTPUT MUST BE WRITTEN IN SINHALA UNICODE SCRIPT (සිංහල). Do NOT leave sentences in English or Tamil.'
+          : 'OUTPUT MUST BE WRITTEN IN CLEAR SIMPLE ENGLISH (Latin script). Do NOT leave sentences in Tamil or Sinhala.';
+    const strictPrompt =
+      `${baseSystemPrompt}\n` +
+      `5. RETRY CORRECTION: Your previous output did not fully match ${targetLanguage}. ${scriptRule}`;
+    const retryRes = await generateJson(
+      strictPrompt,
+      userPrompt,
+      TRANSLATE_JSON_SCHEMA,
+      activeDeadline,
+      maxTokens,
+      true,
+    );
+    const retryText = String(retryRes.data.summary_text || '').trim();
+    const retryPoints = Array.isArray(retryRes.data.key_points)
+      ? retryRes.data.key_points.map((p) => String(p).trim()).filter(Boolean)
+      : [];
+    const totalPrompt = result.promptTokens + retryRes.promptTokens;
+    const totalCompletion = result.completionTokens + retryRes.completionTokens;
+
+    if (
+      matchesSummaryVersionScript(retryText, retryPoints, targetLanguage) ||
+      (matchesTargetLanguageScript(retryText, targetLanguage) &&
+        !matchesTargetLanguageScript(outText, targetLanguage))
+    ) {
+      result = {
+        ...retryRes,
+        data: { summary_text: retryText, key_points: retryPoints.length ? retryPoints : outPoints },
+        promptTokens: totalPrompt,
+        completionTokens: totalCompletion,
+      };
+      outText = retryText;
+      outPoints = retryPoints.length ? retryPoints : outPoints;
+    } else {
+      result = {
+        ...result,
+        promptTokens: totalPrompt,
+        completionTokens: totalCompletion,
+      };
+    }
+  }
+
+  if (!matchesTargetLanguageScript(outText, targetLanguage)) {
+    throw new ServiceError(
+      502,
+      'Translation language mismatch',
+      `Could not produce a clean ${targetLanguage} translation right now. Please tap ${targetLanguage} again to retry.`,
+    );
+  }
+
+  return {
+    ...result,
+    data: {
+      summary_text: outText,
+      key_points: outPoints,
+    },
+  };
 }
 
 export async function translateSinhalaMessageForStudent(sinhalaMessage: string): Promise<LLMResult> {

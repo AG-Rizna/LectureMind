@@ -243,7 +243,7 @@ export default function EvaluationPage() {
     <div>
       <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#087F8C]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#1B7AC8]">
             Academic Research
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#172B3A]">
@@ -256,7 +256,7 @@ export default function EvaluationPage() {
         </div>
 
         <div
-          className="inline-flex items-center gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC] shrink-0 self-start sm:self-auto"
+          className="inline-flex items-center gap-1 rounded-xl bg-[#EAF3F9] p-1 border border-[#CFE2EC] shrink-0 self-start sm:self-auto"
           role="tablist"
           aria-label="Evaluation views"
         >
@@ -301,7 +301,7 @@ export default function EvaluationPage() {
               <label className="block text-xs font-semibold text-[#172B3A] mb-2">
                 Evaluator role
               </label>
-              <div className="inline-flex flex-wrap gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC]">
+              <div className="inline-flex flex-wrap gap-1 rounded-xl bg-[#EAF3F9] p-1 border border-[#CFE2EC]">
                 {(
                   [
                     { id: 'student', label: 'Student participant' },
@@ -354,7 +354,7 @@ export default function EvaluationPage() {
                 {RATING_CRITERIA.map((crit) => (
                   <div
                     key={crit.key}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#EAF3F3] last:border-0 last:pb-0"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E3EEF4] last:border-0 last:pb-0"
                   >
                     <span className="text-xs sm:text-sm text-[#172B3A]">{crit.label}</span>
                     <div className="flex gap-1.5">
@@ -367,8 +367,8 @@ export default function EvaluationPage() {
                           }
                           className={`w-9 h-9 rounded-lg text-xs font-semibold transition-colors tabular-nums border ${
                             ratings[crit.key] === score
-                              ? 'bg-[#087F8C] text-white border-[#087F8C]'
-                              : 'bg-white text-[#64748B] border-[#DCEEEE] hover:border-[#087F8C] hover:text-[#172B3A]'
+                              ? 'bg-[#1B7AC8] text-white border-[#1B7AC8]'
+                              : 'bg-white text-[#64748B] border-[#D6E6EE] hover:border-[#1B7AC8] hover:text-[#172B3A]'
                           }`}
                         >
                           {score}
@@ -388,7 +388,7 @@ export default function EvaluationPage() {
                 <button
                   type="button"
                   onClick={() => setRevealLabels((p) => !p)}
-                  className="text-xs font-semibold text-[#087F8C] hover:text-[#172B3A] transition-colors"
+                  className="text-xs font-semibold text-[#1B7AC8] hover:text-[#172B3A] transition-colors"
                 >
                   {revealLabels ? 'Hide labels' : 'Reveal labels'}
                 </button>
@@ -419,7 +419,7 @@ export default function EvaluationPage() {
                 ].map((item) => (
                   <div
                     key={item.key}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-[#FAFDFD] border border-[#E2F0F0]"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-[#F6FAFC] border border-[#E2EDF4]"
                   >
                     <span className="text-xs sm:text-sm font-medium text-[#172B3A]">
                       {revealLabels ? item.revealed : item.blinded}
@@ -437,8 +437,8 @@ export default function EvaluationPage() {
                           }
                           className={`w-8 h-8 rounded-lg text-xs font-semibold transition-colors tabular-nums border ${
                             baselineScores[item.key] === score
-                              ? 'bg-[#087F8C] text-white border-[#087F8C]'
-                              : 'bg-white text-[#64748B] border-[#DCEEEE] hover:border-[#087F8C] hover:text-[#172B3A]'
+                              ? 'bg-[#1B7AC8] text-white border-[#1B7AC8]'
+                              : 'bg-white text-[#64748B] border-[#D6E6EE] hover:border-[#1B7AC8] hover:text-[#172B3A]'
                           }`}
                         >
                           {score}
@@ -496,7 +496,7 @@ export default function EvaluationPage() {
               <h2 className="text-base font-bold text-[#172B3A]">
                 3. System Usability Scale (SUS) — 1 (Strongly disagree) to 5 (Strongly agree)
               </h2>
-              <span className="text-xs font-bold text-[#087F8C] tabular-nums">
+              <span className="text-xs font-bold text-[#1B7AC8] tabular-nums">
                 Preview SUS: {computeSusPreview()} / 100
               </span>
             </div>
@@ -505,10 +505,10 @@ export default function EvaluationPage() {
               {SUS_ITEMS.map((stmt, idx) => (
                 <div
                   key={idx}
-                  className="p-3.5 rounded-xl bg-[#FAFDFD] border border-[#E2F0F0] flex flex-col justify-between gap-2.5"
+                  className="p-3.5 rounded-xl bg-[#F6FAFC] border border-[#E2EDF4] flex flex-col justify-between gap-2.5"
                 >
                   <p className="text-xs text-[#172B3A] leading-relaxed">
-                    <span className="font-semibold text-[#087F8C] mr-1 tabular-nums">
+                    <span className="font-semibold text-[#1B7AC8] mr-1 tabular-nums">
                       {idx + 1}.
                     </span>
                     {stmt}
@@ -523,8 +523,8 @@ export default function EvaluationPage() {
                         }
                         className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors tabular-nums border ${
                           susAnswers[idx] === val
-                            ? 'bg-[#087F8C] text-white border-[#087F8C]'
-                            : 'bg-white text-[#64748B] border-[#DCEEEE] hover:border-[#087F8C] hover:text-[#172B3A]'
+                            ? 'bg-[#1B7AC8] text-white border-[#1B7AC8]'
+                            : 'bg-white text-[#64748B] border-[#D6E6EE] hover:border-[#1B7AC8] hover:text-[#172B3A]'
                         }`}
                       >
                         {val}
@@ -565,12 +565,12 @@ export default function EvaluationPage() {
         <div className="space-y-5">
           {loadingStats ? (
             <div className="py-16 flex flex-col items-center text-[#64748B]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#087F8C] mb-2" />
+              <Loader2 className="w-6 h-6 animate-spin text-[#1B7AC8] mb-2" />
               <p className="text-sm">Loading collected evaluation metrics...</p>
             </div>
           ) : !summaryStats || summaryStats.total_responses === 0 ? (
             <div className="lm-card rounded-2xl p-10 text-center">
-              <BarChart3 className="w-8 h-8 text-[#087F8C] mx-auto mb-2.5" />
+              <BarChart3 className="w-8 h-8 text-[#1B7AC8] mx-auto mb-2.5" />
               <h2 className="text-base font-bold text-[#172B3A]">
                 No evaluation responses collected yet
               </h2>
@@ -600,7 +600,7 @@ export default function EvaluationPage() {
                   <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
                     Mean SUS score
                   </p>
-                  <p className="mt-2 text-2xl font-bold text-[#087F8C] tabular-nums">
+                  <p className="mt-2 text-2xl font-bold text-[#1B7AC8] tabular-nums">
                     {summaryStats.average_sus_score?.toFixed(1) ?? '—'}
                     <span className="text-xs font-medium text-[#64748B]"> / 100</span>
                   </p>
@@ -641,13 +641,13 @@ export default function EvaluationPage() {
                         <div key={crit.key}>
                           <div className="flex items-center justify-between text-xs mb-1.5">
                             <span className="font-medium text-[#172B3A]">{crit.label}</span>
-                            <span className="font-semibold text-[#087F8C] tabular-nums">
+                            <span className="font-semibold text-[#1B7AC8] tabular-nums">
                               {val ? `${val.toFixed(2)} / 5` : '—'}
                             </span>
                           </div>
-                          <div className="h-2 rounded-full bg-[#EAF4F4] overflow-hidden">
+                          <div className="h-2 rounded-full bg-[#EAF3F9] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[#087F8C] transition-all"
+                              className="h-full rounded-full bg-[#1B7AC8] transition-all"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -670,14 +670,14 @@ export default function EvaluationPage() {
                           {
                             key: 'lecturemind',
                             label: 'A: LectureMind Structured + Glossary',
-                            barClass: 'bg-[#087F8C]',
-                            textClass: 'text-[#087F8C]',
+                            barClass: 'bg-[#1B7AC8]',
+                            textClass: 'text-[#1B7AC8]',
                           },
                           {
                             key: 'plain_ai',
                             label: 'C: Plain Single-Prompt AI',
-                            barClass: 'bg-[#45C6C8]',
-                            textClass: 'text-[#0E7490]',
+                            barClass: 'bg-[#22B89A]',
+                            textClass: 'text-[#1B7AC8]',
                           },
                           {
                             key: 'google_translate',
@@ -697,7 +697,7 @@ export default function EvaluationPage() {
                                   {val.toFixed(2)} / 5
                                 </span>
                               </div>
-                              <div className="h-2 rounded-full bg-[#EAF4F4] overflow-hidden">
+                              <div className="h-2 rounded-full bg-[#EAF3F9] overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${item.barClass}`}
                                   style={{ width: `${pct}%` }}
@@ -718,15 +718,15 @@ export default function EvaluationPage() {
                           Bilingual reviewer accuracy checks
                         </h2>
                         <div className="grid grid-cols-2 gap-3 pt-1">
-                          <div className="bg-[#FAFDFD] border border-[#E2F0F0] rounded-xl p-3">
+                          <div className="bg-[#F6FAFC] border border-[#E2EDF4] rounded-xl p-3">
                             <p className="text-[11px] text-[#64748B]">Avg. key-point coverage</p>
-                            <p className="mt-1 text-lg font-bold text-[#087F8C] tabular-nums">
+                            <p className="mt-1 text-lg font-bold text-[#1B7AC8] tabular-nums">
                               {summaryStats.reviewer_metrics.average_key_point_coverage_pct != null
                                 ? `${summaryStats.reviewer_metrics.average_key_point_coverage_pct.toFixed(1)}%`
                                 : '—'}
                             </p>
                           </div>
-                          <div className="bg-[#FAFDFD] border border-[#E2F0F0] rounded-xl p-3">
+                          <div className="bg-[#F6FAFC] border border-[#E2EDF4] rounded-xl p-3">
                             <p className="text-[11px] text-[#64748B]">Avg. translation errors</p>
                             <p className="mt-1 text-lg font-bold text-[#172B3A] tabular-nums">
                               {summaryStats.reviewer_metrics.average_translation_error_count != null
@@ -755,7 +755,7 @@ export default function EvaluationPage() {
                     onClick={() => handleExport('csv')}
                     className="lm-btn-secondary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold min-h-[40px]"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#087F8C]" />
+                    <Download className="w-3.5 h-3.5 text-[#1B7AC8]" />
                     <span>Export CSV</span>
                   </button>
                   <button

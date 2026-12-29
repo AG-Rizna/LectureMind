@@ -41,19 +41,42 @@ export function detectSourceLanguage(text: string): 'Sinhala' | 'Tamil' | 'Engli
 export function matchesTargetLanguageScript(text: string, targetLanguage: string): boolean {
   const sample = String(text || '').trim();
   if (!sample) return false;
+  const sinhalaChars = (sample.match(/[\u0D80-\u0DFF]/g) || []).length;
+  const tamilChars = (sample.match(/[\u0B80-\u0BFF]/g) || []).length;
+  const latinChars = (sample.match(/[A-Za-z]/g) || []).length;
+
   if (targetLanguage === 'Simple English' || targetLanguage === 'English') {
-    const sinhalaChars = (sample.match(/[\u0D80-\u0DFF]/g) || []).length;
-    const tamilChars = (sample.match(/[\u0B80-\u0BFF]/g) || []).length;
-    const latinChars = (sample.match(/[A-Za-z]/g) || []).length;
-    return latinChars >= Math.max(10, sinhalaChars + tamilChars);
+    const nonLatinIndic = sinhalaChars + tamilChars;
+    if (latinChars < 10) return false;
+    // Allow occasional quoted terms, but require clear English dominance.
+    return nonLatinIndic === 0 || latinChars / (latinChars + nonLatinIndic) >= 0.78;
   }
-  const regex = targetLanguage === 'Tamil' ? /[\u0B80-\u0BFF]/g : targetLanguage === 'Sinhala' ? /[\u0D80-\u0DFF]/g : null;
+  const regex =
+    targetLanguage === 'Tamil'
+      ? /[\u0B80-\u0BFF]/g
+      : targetLanguage === 'Sinhala'
+        ? /[\u0D80-\u0DFF]/g
+        : null;
   if (!regex) return true;
   const targetChars = (sample.match(regex) || []).length;
-  const latinChars = (sample.match(/[A-Za-z]/g) || []).length;
-  if (targetChars < 20) return false;
+  const otherIndicChars = targetLanguage === 'Tamil' ? sinhalaChars : tamilChars;
+  if (targetChars < 12) return false;
+  // Reject cross-script contamination (e.g., Sinhala returned for Tamil or vice versa).
+  if (otherIndicChars > targetChars * 0.25) return false;
   // Allow English technical terms in parentheses, but require substantial target-script coverage.
   return targetChars / (targetChars + latinChars) >= 0.25 || targetChars >= latinChars * 0.4;
+}
+
+export function matchesSummaryVersionScript(
+  summaryText: string,
+  keyPoints: string[],
+  targetLanguage: string,
+): boolean {
+  if (!matchesTargetLanguageScript(summaryText, targetLanguage)) return false;
+  const nonEmptyPoints = (keyPoints || []).map((p) => String(p || '').trim()).filter(Boolean);
+  if (nonEmptyPoints.length === 0) return true;
+  const combinedPoints = nonEmptyPoints.join(' ');
+  return matchesTargetLanguageScript(combinedPoints, targetLanguage);
 }
 
 export function computeContentHash(text: string): string {

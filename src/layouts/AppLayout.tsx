@@ -84,18 +84,18 @@ export default function AppLayout() {
   const sidebarLinkClass = ({ isActive }: { isActive: boolean }) =>
     `group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 whitespace-nowrap ${
       isActive
-        ? 'bg-gradient-to-r from-[#DCF4F4] to-[#EFFAFA] text-[#066B76] font-semibold shadow-[inset_0_0_0_1px_rgba(69,198,200,0.45)]'
-        : 'text-[#475569] hover:text-[#087F8C] hover:bg-[#F2FAFA]'
+        ? 'bg-gradient-to-r from-[#E5F0FC] to-[#E7FAF5] text-[#116E8C] font-semibold shadow-[inset_0_0_0_1px_rgba(37,156,196,0.34)]'
+        : 'text-[#475569] hover:text-[#1C75C9] hover:bg-[#F1F7FB]'
     }`;
 
   const renderSidebarContent = (showClose = false) => (
     <div className="flex flex-col h-full bg-white">
-      <div className="h-16 px-5 flex items-center justify-between border-b border-[#E2F0F1] shrink-0">
+      <div className="h-16 px-5 flex items-center justify-between border-b border-[#DCE8EE] shrink-0">
         <Link to="/" className="flex items-center gap-2.5 shrink-0">
           <BrandMark size="md" />
           <div className="leading-tight">
             <span className="font-display font-bold text-[17px] tracking-tight text-[#172B3A] block">
-              Lecture<span className="text-[#087F8C]">Mind</span>
+              Lecture<span className="bg-gradient-to-r from-[#5B52E8] via-[#2E7CE4] to-[#16B38E] bg-clip-text text-transparent">Mind</span>
             </span>
           </div>
         </Link>
@@ -104,7 +104,7 @@ export default function AppLayout() {
             type="button"
             onClick={() => setDrawerOpen(false)}
             aria-label="Close navigation menu"
-            className="p-2 rounded-lg text-[#64748B] hover:text-[#172B3A] hover:bg-[#F2FAFA]"
+            className="p-2 rounded-lg text-[#64748B] hover:text-[#172B3A] hover:bg-[#F2F7FA]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -118,7 +118,7 @@ export default function AppLayout() {
               <>
                 <Icon
                   className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 group-hover:scale-110 ${
-                    isActive ? 'text-[#087F8C]' : 'text-[#64748B] group-hover:text-[#087F8C]'
+                    isActive ? 'text-[#1E7AD8]' : 'text-[#64748B] group-hover:text-[#1E7AD8]'
                   }`}
                 />
                 <span>{label}</span>
@@ -128,14 +128,14 @@ export default function AppLayout() {
         ))}
       </nav>
 
-      <div className="p-4 border-t border-[#E2F0F1] space-y-3 shrink-0">
-        <div className="px-3.5 py-2.5 rounded-xl bg-gradient-to-br from-[#EFF9F9] to-[#F7FCFC] border border-[#CFE8E9]">
+      <div className="p-4 border-t border-[#DCE8EE] space-y-3 shrink-0">
+        <div className="px-3.5 py-2.5 rounded-xl bg-gradient-to-br from-[#EFF6FC] to-[#EBF9F5] border border-[#CFE2EC]">
           <p className="text-[11px] font-medium text-[#64748B]">Daily AI quota</p>
-          <p className="mt-0.5 text-sm font-semibold text-[#066B76] tabular-nums">{quotaLabel}</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#116E8C] tabular-nums">{quotaLabel}</p>
         </div>
 
         <div className="flex items-center gap-2.5 px-1">
-          <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#066B76] to-[#0E9AA7] text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-[0_3px_10px_-3px_rgba(8,127,140,0.45)]">
+          <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#3D60E6] via-[#1C8EC6] to-[#16B590] text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-[0_4px_10px_-3px_rgba(37,124,224,0.45)]">
             {userInitial}
           </span>
           <div className="min-w-0 flex-1">
@@ -160,36 +160,36 @@ export default function AppLayout() {
   );
 
   return (
-    <div className="min-h-screen aqua-canvas text-[#172B3A] flex">
+    <div className="min-h-screen aqua-canvas text-[#172B3A] flex print:bg-white print:block">
       {/* Desktop fixed left sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-[248px] lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 border-r border-[#D5E9EA] bg-white">
+      <aside className="hidden lg:flex lg:flex-col lg:w-[248px] lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 border-r border-[#D6E6EE] bg-white print:hidden">
         {renderSidebarContent(false)}
       </aside>
 
       {/* Mobile / tablet slide-over drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex print:hidden">
           <button
             type="button"
             aria-label="Close navigation overlay"
             onClick={() => setDrawerOpen(false)}
             className="fixed inset-0 bg-[#0E222E]/40 backdrop-blur-[2px] lm-fade-in"
           />
-          <aside className="relative z-10 w-[272px] max-w-[82vw] h-full border-r border-[#D5E9EA] shadow-2xl lm-drawer-in">
+          <aside className="relative z-10 w-[272px] max-w-[82vw] h-full border-r border-[#D6E6EE] shadow-2xl lm-drawer-in">
             {renderSidebarContent(true)}
           </aside>
         </div>
       )}
 
       {/* Main workspace column */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-[248px]">
-        <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/95 backdrop-blur-sm border-b border-[#D8EAEB] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-[248px] print:pl-0">
+        <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/95 backdrop-blur-sm border-b border-[#D6E6EE] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 rounded-lg text-[#172B3A] hover:bg-[#F2FAFA] shrink-0"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-[#172B3A] hover:bg-[#F2F7FA] shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -219,13 +219,13 @@ export default function AppLayout() {
                 onClick={() => setProfileOpen((prev) => !prev)}
                 className={`inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1.5 rounded-lg border transition-colors ${
                   profileOpen
-                    ? 'bg-[#F2FAFA] border-[#45C6C8]'
-                    : 'bg-white border-[#D8EAEB] hover:border-[#45C6C8]'
+                    ? 'bg-[#F2F7FA] border-[#22B89A]'
+                    : 'bg-white border-[#D6E6EE] hover:border-[#22B89A]'
                 }`}
                 aria-expanded={profileOpen}
                 aria-label="Open profile menu"
               >
-                <span className="w-7 h-7 rounded-md bg-gradient-to-br from-[#066B76] to-[#0E9AA7] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-md bg-gradient-to-br from-[#3D60E6] via-[#1C8EC6] to-[#16B590] text-white text-xs font-bold flex items-center justify-center shrink-0">
                   {userInitial}
                 </span>
                 <span className="hidden sm:block text-xs font-semibold text-[#172B3A] max-w-[140px] truncate">
@@ -239,15 +239,15 @@ export default function AppLayout() {
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 top-12 w-64 bg-white rounded-xl p-4 space-y-3 z-50 border border-[#D5E9EA] shadow-[0_16px_36px_-12px_rgba(8,127,140,0.24)] lm-pop-in">
-                  <div className="flex items-center gap-3 pb-3 border-b border-[#E2F0F1]">
-                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-[#066B76] to-[#0E9AA7] text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
+                <div className="absolute right-0 top-12 w-64 bg-white rounded-xl p-4 space-y-3 z-50 border border-[#D6E6EE] shadow-[0_16px_36px_-12px_rgba(37,124,224,0.24)] lm-pop-in">
+                  <div className="flex items-center gap-3 pb-3 border-b border-[#DCE8EE]">
+                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-[#3D60E6] via-[#1C8EC6] to-[#16B590] text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
                       {userInitial}
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-[#172B3A] truncate">{displayName}</p>
                       {user?.registration_no && (
-                        <p className="text-xs font-medium text-[#087F8C] truncate">
+                        <p className="text-xs font-medium text-[#1B7AC8] truncate">
                           {user.registration_no}
                         </p>
                       )}
@@ -257,7 +257,7 @@ export default function AppLayout() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs bg-[#F7FCFC] border border-[#E2F0F1] rounded-lg px-3 py-2">
+                  <div className="flex items-center justify-between text-xs bg-[#F4F9FC] border border-[#DCE8EE] rounded-lg px-3 py-2">
                     <span className="text-[#64748B]">Daily AI quota</span>
                     <span className="font-semibold text-[#172B3A] tabular-nums">{quotaLabel}</span>
                   </div>
@@ -266,9 +266,9 @@ export default function AppLayout() {
                     <Link
                       to="/evaluation"
                       onClick={() => setProfileOpen(false)}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#172B3A] hover:bg-[#F2FAFA] transition-colors"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#172B3A] hover:bg-[#F2F7FA] transition-colors"
                     >
-                      <ClipboardCheck className="w-4 h-4 text-[#087F8C]" />
+                      <ClipboardCheck className="w-4 h-4 text-[#1B7AC8]" />
                       <span>Evaluation Study</span>
                     </Link>
                     <button
@@ -287,10 +287,10 @@ export default function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="flex-1 w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:p-0">
           <div
             key={`${user?.id ?? 'anon'}-${location.pathname}`}
-            className="max-w-[1200px] mx-auto lm-page-enter"
+            className="max-w-[1200px] mx-auto lm-page-enter print:max-w-none print:animate-none"
           >
             <Outlet key={user?.id} />
           </div>

@@ -167,9 +167,9 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <section className="lm-hero-banner rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 lm-fade-up">
+      <section className="lm-hero-banner lm-aurora-strip rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 lm-fade-up">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#087F8C]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#1B7AC8]">
             Student Workspace
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#172B3A]">
@@ -183,7 +183,7 @@ export default function DashboardPage() {
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
           <div className="space-y-1.5">
-            <span className="block text-[11px] font-semibold text-[#066B76]">
+            <span className="block text-[11px] font-semibold text-[#145FA6]">
               Preferred AI language
             </span>
             <LanguageSelector
@@ -275,7 +275,7 @@ export default function DashboardPage() {
               </div>
               <Link
                 to="/new-summary"
-                className="text-xs font-semibold text-[#087F8C] hover:text-[#172B3A] inline-flex items-center gap-1 transition-colors"
+                className="text-xs font-semibold text-[#1B7AC8] hover:text-[#172B3A] inline-flex items-center gap-1 transition-colors"
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
                 <span>Paste notes instead</span>
@@ -292,7 +292,7 @@ export default function DashboardPage() {
               className={`group rounded-2xl border-2 border-dashed px-5 py-7 text-center transition-all duration-200 ${
                 dragActive
                   ? 'lm-dropzone-active'
-                  : 'border-[#9ADCDD] bg-gradient-to-b from-[#F4FBFB] to-[#ECF8F8] hover:border-[#0E9AA7] hover:shadow-[0_10px_24px_-16px_rgba(8,127,140,0.3)]'
+                  : 'border-[#9ED0E6] bg-gradient-to-b from-[#F4F9FC] to-[#ECF6FB] hover:border-[#159CB0] hover:shadow-[0_10px_24px_-16px_rgba(37, 124, 224,0.3)]'
               }`}
             >
               <input
@@ -305,7 +305,7 @@ export default function DashboardPage() {
                   e.target.value = '';
                 }}
               />
-              <div className="lm-icon-float w-12 h-12 rounded-2xl bg-gradient-to-br from-[#087F8C] to-[#45C6C8] text-white flex items-center justify-center mx-auto mb-3 shadow-[0_8px_18px_-6px_rgba(8,127,140,0.42)]">
+              <div className="lm-icon-float lm-float-gentle w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1B7AC8] to-[#22B89A] text-white flex items-center justify-center mx-auto mb-3 shadow-[0_8px_18px_-6px_rgba(37, 124, 224,0.42)]">
                 <Upload className="w-5 h-5" strokeWidth={2} />
               </div>
               <p className="text-sm font-semibold text-[#172B3A]">
@@ -327,7 +327,7 @@ export default function DashboardPage() {
                   to="/new-summary"
                   className="lm-btn-secondary px-4 py-2.5 rounded-xl text-xs inline-flex items-center gap-2 min-h-[42px]"
                 >
-                  <FileAudio className="w-4 h-4 text-[#087F8C]" />
+                  <FileAudio className="w-4 h-4 text-[#1B7AC8]" />
                   <span>Open full studio</span>
                 </Link>
               </div>
@@ -346,7 +346,7 @@ export default function DashboardPage() {
               </div>
               <Link
                 to="/library"
-                className="text-xs font-semibold text-[#087F8C] hover:text-[#172B3A] inline-flex items-center gap-1 shrink-0 transition-colors"
+                className="text-xs font-semibold text-[#1B7AC8] hover:text-[#172B3A] inline-flex items-center gap-1 shrink-0 transition-colors"
               >
                 <span>View library</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -356,7 +356,7 @@ export default function DashboardPage() {
             {loading ? (
               <div className="space-y-3" aria-busy="true">
                 {[0, 1, 2].map((i) => (
-                  <div key={i} className="py-3 border-b border-[#EAF3F3] last:border-b-0 space-y-2">
+                  <div key={i} className="py-3 border-b border-[#E3EEF4] last:border-b-0 space-y-2">
                     <div className="lm-skeleton h-4 w-2/3" />
                     <div className="lm-skeleton h-3 w-1/2" />
                   </div>
@@ -364,7 +364,7 @@ export default function DashboardPage() {
               </div>
             ) : recentLectures.length === 0 ? (
               <div className="py-10 text-center space-y-3">
-                <div className="w-11 h-11 rounded-xl bg-[#E8F6F6] text-[#087F8C] flex items-center justify-center mx-auto">
+                <div className="w-11 h-11 rounded-xl bg-[#EAF4FC] text-[#1B7AC8] flex items-center justify-center mx-auto">
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <div>
@@ -383,7 +383,7 @@ export default function DashboardPage() {
                 </Link>
               </div>
             ) : (
-              <div className="divide-y divide-[#EAF3F3]">
+              <div className="divide-y divide-[#E3EEF4]">
                 {recentLectures.map((item) => {
                   const metaParts = [
                     item.subject || 'General Studies',
@@ -396,10 +396,10 @@ export default function DashboardPage() {
                     <Link
                       key={item.lecture_id}
                       to={`/summary/${item.summary_id}`}
-                      className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1 hover:bg-[#F7FCFC] -mx-2 px-2 rounded-xl transition-colors group"
+                      className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1 hover:bg-[#F4F9FC] -mx-2 px-2 rounded-xl transition-colors group"
                     >
                       <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-[#172B3A] group-hover:text-[#087F8C] transition-colors truncate">
+                        <h3 className="text-sm font-semibold text-[#172B3A] group-hover:text-[#1B7AC8] transition-colors truncate">
                           {item.title}
                         </h3>
                         <p className="mt-0.5 text-xs text-[#64748B] truncate tabular-nums">
@@ -410,7 +410,7 @@ export default function DashboardPage() {
                         <span className="hidden sm:inline text-xs text-[#64748B] tabular-nums">
                           {formatShortDate(item.created_at)}
                         </span>
-                        <ArrowRight className="w-4 h-4 text-[#087F8C] group-hover:translate-x-0.5 transition-transform" />
+                        <ArrowRight className="w-4 h-4 text-[#1B7AC8] group-hover:translate-x-0.5 transition-transform" />
                       </div>
                     </Link>
                   );
@@ -437,7 +437,7 @@ export default function DashboardPage() {
                 ))}
               </div>
             ) : totals.lectures === 0 ? (
-              <div className="mt-5 rounded-xl bg-[#F7FCFC] border border-[#E2F0F0] p-4 text-xs text-[#64748B] leading-relaxed">
+              <div className="mt-5 rounded-xl bg-[#F4F9FC] border border-[#E2EDF4] p-4 text-xs text-[#64748B] leading-relaxed">
                 Progress breakdowns appear here automatically once you summarize your first lecture.
               </div>
             ) : (
@@ -457,9 +457,9 @@ export default function DashboardPage() {
                             {count} {count === 1 ? 'version' : 'versions'} · {pct}%
                           </span>
                         </div>
-                        <div className="h-2 rounded-full bg-[#E5F2F3] overflow-hidden">
+                        <div className="h-2 rounded-full bg-[#E2EEF4] overflow-hidden">
                           <div
-                            className="lm-progress-bar h-full rounded-full bg-gradient-to-r from-[#087F8C] to-[#45C6C8] transition-all duration-300"
+                            className="lm-progress-bar h-full rounded-full bg-gradient-to-r from-[#1B7AC8] to-[#22B89A] transition-all duration-300"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -468,7 +468,7 @@ export default function DashboardPage() {
                   })}
                 </div>
 
-                <div className="space-y-2.5 pt-4 border-t border-[#EAF3F3]">
+                <div className="space-y-2.5 pt-4 border-t border-[#E3EEF4]">
                   <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
                     Summary Depth
                   </p>
@@ -476,9 +476,9 @@ export default function DashboardPage() {
                     <span>Short · {stats?.by_length.short ?? 0}</span>
                     <span>Detailed · {stats?.by_length.detailed ?? 0}</span>
                   </div>
-                  <div className="h-2.5 rounded-full bg-[#E5F2F3] overflow-hidden flex">
+                  <div className="h-2.5 rounded-full bg-[#E2EEF4] overflow-hidden flex">
                     <div
-                      className="lm-progress-bar h-full bg-gradient-to-r from-[#45C6C8] to-[#2CB1BD] transition-all duration-300"
+                      className="lm-progress-bar h-full bg-gradient-to-r from-[#22B89A] to-[#1E8ED6] transition-all duration-300"
                       style={{
                         width: `${
                           totalLengthCount > 0
@@ -488,7 +488,7 @@ export default function DashboardPage() {
                       }}
                     />
                     <div
-                      className="lm-progress-bar h-full bg-gradient-to-r from-[#066B76] to-[#087F8C] transition-all duration-300"
+                      className="lm-progress-bar h-full bg-gradient-to-r from-[#145FA6] to-[#1B7AC8] transition-all duration-300"
                       style={{
                         width: `${
                           totalLengthCount > 0
@@ -501,7 +501,7 @@ export default function DashboardPage() {
                 </div>
 
                 {stats && stats.top_subjects.length > 0 ? (
-                  <div className="space-y-2.5 pt-4 border-t border-[#EAF3F3]">
+                  <div className="space-y-2.5 pt-4 border-t border-[#E3EEF4]">
                     <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
                       Top Subjects
                     </p>
@@ -516,9 +516,9 @@ export default function DashboardPage() {
                                 {subj.count}
                               </span>
                             </div>
-                            <div className="h-1.5 rounded-full bg-[#E5F2F3] overflow-hidden">
+                            <div className="h-1.5 rounded-full bg-[#E2EEF4] overflow-hidden">
                               <div
-                                className="lm-progress-bar h-full rounded-full bg-gradient-to-r from-[#0E9AA7] to-[#45C6C8] transition-all duration-300"
+                                className="lm-progress-bar h-full rounded-full bg-gradient-to-r from-[#159CB0] to-[#22B89A] transition-all duration-300"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
@@ -556,16 +556,16 @@ export default function DashboardPage() {
                 classmate message to build your history.
               </p>
             ) : (
-              <ul className="divide-y divide-[#EAF3F3]">
+              <ul className="divide-y divide-[#E3EEF4]">
                 {stats.recent_activity.map((activity) => {
                   const Icon = getActivityIcon(activity.type);
                   return (
                     <li key={activity.id}>
                       <Link
                         to={activity.href}
-                        className="flex items-start gap-3 py-3 first:pt-0 last:pb-0 hover:bg-[#F7FCFC] -mx-2 px-2 rounded-xl transition-colors"
+                        className="flex items-start gap-3 py-3 first:pt-0 last:pb-0 hover:bg-[#F4F9FC] -mx-2 px-2 rounded-xl transition-colors"
                       >
-                        <span className="w-8 h-8 rounded-lg bg-[#E8F6F6] text-[#087F8C] flex items-center justify-center shrink-0 mt-0.5">
+                        <span className="w-8 h-8 rounded-lg bg-[#EAF4FC] text-[#1B7AC8] flex items-center justify-center shrink-0 mt-0.5">
                           <Icon className="w-4 h-4" strokeWidth={1.8} />
                         </span>
                         <div className="min-w-0 flex-1">

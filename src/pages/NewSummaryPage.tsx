@@ -64,6 +64,7 @@ export default function NewSummaryPage() {
   const [preferredLanguage, setPreferredLanguage] = usePreferredLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
+  const lectureTextRef = useRef<HTMLTextAreaElement>(null);
   const consumedPendingFileRef = useRef(false);
 
   const [title, setTitle] = useState('');
@@ -466,6 +467,8 @@ export default function NewSummaryPage() {
       setError(
         'Please upload text-based lecture notes or paste at least 12 words of lecture content.',
       );
+      lectureTextRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      lectureTextRef.current?.focus();
       return;
     }
     if (content.length > MAX_LECTURE_CHARS) {
@@ -516,7 +519,7 @@ export default function NewSummaryPage() {
   return (
     <div>
       <header className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#087F8C]">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#1B7AC8]">
           AI Lecture Processor
         </p>
         <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#172B3A]">
@@ -530,7 +533,7 @@ export default function NewSummaryPage() {
 
       {error && (
         <div
-          className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800"
+          className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800 lm-shake"
           role="alert"
         >
           {error}
@@ -539,23 +542,28 @@ export default function NewSummaryPage() {
 
       {(extracting || uploadingAudio || generating) && (
         <div
-          className="mb-5 lm-card rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3"
+          className="mb-5 lm-card rounded-2xl px-4 py-3.5 space-y-2.5 lm-fade-up"
           role="status"
           aria-live="polite"
         >
-          <Loader2 className="w-4 h-4 animate-spin text-[#087F8C] shrink-0" />
-          <span className="text-xs sm:text-sm font-medium text-[#172B3A]">
-            {uploadingAudio
-              ? audioProgress || 'Transcribing audio recording...'
-              : extracting
-                ? 'Extracting readable text from your document...'
-                : `Generating structured ${summaryLanguage} summary and revision glossary...`}
-          </span>
-          {uploadProgress > 0 && (extracting || uploadingAudio) && (
-            <span className="ml-auto text-xs font-semibold text-[#087F8C] tabular-nums">
-              {uploadProgress}%
+          <div className="flex flex-wrap items-center gap-3">
+            <Loader2 className="w-4 h-4 animate-spin text-[#1B7AC8] shrink-0" />
+            <span className="text-xs sm:text-sm font-medium text-[#172B3A]">
+              {uploadingAudio
+                ? audioProgress || 'Transcribing audio recording...'
+                : extracting
+                  ? 'Extracting readable text from your document...'
+                  : `Generating structured ${summaryLanguage} summary and revision glossary...`}
             </span>
-          )}
+            {uploadProgress > 0 && (extracting || uploadingAudio) && (
+              <span className="ml-auto text-xs font-semibold text-[#1B7AC8] tabular-nums">
+                {uploadProgress}%
+              </span>
+            )}
+          </div>
+          <div className="lm-indeterminate-track" aria-hidden="true">
+            <div className="lm-indeterminate-bar" />
+          </div>
         </div>
       )}
 
@@ -576,10 +584,10 @@ export default function NewSummaryPage() {
               className={`group rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-all duration-200 ${
                 dragging
                   ? 'lm-dropzone-active'
-                  : 'border-[#9ADCDD] bg-gradient-to-b from-[#F4FBFB] to-[#ECF8F8] hover:border-[#0E9AA7] hover:shadow-[0_12px_28px_-18px_rgba(8,127,140,0.3)]'
+                  : 'border-[#9ED0E6] bg-gradient-to-b from-[#F4F9FC] to-[#ECF6FB] hover:border-[#159CB0] hover:shadow-[0_12px_28px_-18px_rgba(37, 124, 224,0.3)]'
               }`}
             >
-              <div className="lm-icon-float w-12 h-12 rounded-2xl bg-gradient-to-br from-[#087F8C] to-[#45C6C8] text-white flex items-center justify-center mx-auto shadow-[0_8px_18px_-6px_rgba(8,127,140,0.42)]">
+              <div className="lm-icon-float lm-float-gentle w-12 h-12 rounded-2xl bg-gradient-to-br from-[#1B7AC8] to-[#22B89A] text-white flex items-center justify-center mx-auto shadow-[0_8px_18px_-6px_rgba(37, 124, 224,0.42)]">
                 <Upload className="w-5 h-5" strokeWidth={2} />
               </div>
               <p className="mt-3.5 text-sm font-semibold text-[#172B3A]">
@@ -619,7 +627,7 @@ export default function NewSummaryPage() {
                   disabled={uploadingAudio}
                   className="lm-btn-secondary px-4 py-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 min-h-[42px]"
                 >
-                  <Music className="w-3.5 h-3.5 text-[#087F8C]" />
+                  <Music className="w-3.5 h-3.5 text-[#1B7AC8]" />
                   <span>
                     {uploadingAudio ? audioProgress || 'Transcribing audio...' : 'Optional audio'}
                   </span>
@@ -628,9 +636,9 @@ export default function NewSummaryPage() {
 
               {(extracting || uploadingAudio) && uploadProgress > 0 && (
                 <div className="mt-4 max-w-xs mx-auto">
-                  <div className="h-1.5 rounded-full bg-[#DCEEEE] overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-[#D6E6EE] overflow-hidden">
                     <div
-                      className="h-full bg-[#087F8C] transition-all"
+                      className="h-full bg-[#1B7AC8] transition-all"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
@@ -638,8 +646,8 @@ export default function NewSummaryPage() {
               )}
 
               {selectedFile && (
-                <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E8F6F6] border border-[#B8ECEB] text-xs text-[#172B3A] font-medium max-w-full">
-                  <FileText className="w-3.5 h-3.5 text-[#087F8C] shrink-0" />
+                <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EAF4FC] border border-[#BCEEE7] text-xs text-[#172B3A] font-medium max-w-full">
+                  <FileText className="w-3.5 h-3.5 text-[#1B7AC8] shrink-0" />
                   <span className="truncate">
                     {selectedFile.name}
                     {pageCount ? ` (${pageCount} page${pageCount > 1 ? 's' : ''})` : ''}
@@ -742,14 +750,27 @@ export default function NewSummaryPage() {
                     ? 'Extracted lecture text preview (original language)'
                     : 'Or paste lecture text (any language)'}
                 </label>
-                {lectureText.length > 0 && (
-                  <span className="text-[11px] font-medium text-[#64748B] tabular-nums">
-                    {lectureText.trim() ? lectureText.trim().split(/\s+/).length.toLocaleString() : 0}{' '}
-                    words · {lectureText.length.toLocaleString()} chars
-                  </span>
-                )}
+                {(() => {
+                  const trimmed = lectureText.trim();
+                  const wc = trimmed ? trimmed.split(/\s+/).length : 0;
+                  const ready = trimmed.length >= 40 && wc >= 12;
+                  return (
+                    <span
+                      className={`text-[11px] font-medium tabular-nums ${
+                        ready ? 'text-[#1B7AC8]' : 'text-[#64748B]'
+                      }`}
+                    >
+                      {wc > 0
+                        ? ready
+                          ? `${wc.toLocaleString()} words · ${lectureText.length.toLocaleString()} chars · Ready`
+                          : `${wc} / 12 words min`
+                        : 'Minimum 12 words'}
+                    </span>
+                  );
+                })()}
               </div>
               <textarea
+                ref={lectureTextRef}
                 id="lecture-text"
                 rows={8}
                 value={lectureText}
@@ -763,7 +784,7 @@ export default function NewSummaryPage() {
         </div>
 
         <div className="lg:col-span-5 lm-card rounded-2xl p-5 sm:p-6 space-y-5 lg:sticky lg:top-20">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EAF3F3]">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E3EEF4]">
             <h2 className="text-base font-bold text-[#172B3A]">Summary settings</h2>
             <span className="text-xs text-[#64748B]">Auto-detect source</span>
           </div>
@@ -773,7 +794,7 @@ export default function NewSummaryPage() {
               <p className="text-xs font-semibold text-[#172B3A]">Summary language</p>
               <span
                 data-testid="selected-summary-language"
-                className="text-xs font-semibold text-[#087F8C]"
+                className="text-xs font-semibold text-[#1B7AC8]"
               >
                 {summaryLanguage}
               </span>
@@ -794,7 +815,7 @@ export default function NewSummaryPage() {
           <div>
             <p className="text-xs font-semibold text-[#172B3A] mb-2">Summary depth</p>
             <div
-              className="inline-flex w-full items-center gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC]"
+              className="inline-flex w-full items-center gap-1 rounded-xl bg-[#EAF3F9] p-1 border border-[#CFE2EC]"
               role="group"
               aria-label="Summary length"
             >
@@ -818,7 +839,7 @@ export default function NewSummaryPage() {
             </div>
           </div>
 
-          <label className="flex items-center gap-3 cursor-pointer select-none lm-inset rounded-xl px-3.5 py-3 hover:border-[#45C6C8] transition-colors">
+          <label className="flex items-center gap-3 cursor-pointer select-none lm-inset rounded-xl px-3.5 py-3 hover:border-[#22B89A] transition-colors">
             <button
               type="button"
               role="checkbox"
@@ -827,7 +848,7 @@ export default function NewSummaryPage() {
               onClick={() => setIncludeGlossary((prev) => !prev)}
               className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
                 includeGlossary
-                  ? 'bg-[#087F8C] border-[#087F8C] text-white'
+                  ? 'bg-[#1B7AC8] border-[#1B7AC8] text-white'
                   : 'bg-white border-[#CBD5E1]'
               }`}
             >

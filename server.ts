@@ -29,6 +29,7 @@ import {
   detectSourceLanguage,
   estimateProcessingCost,
   isUniversityEmail,
+  matchesSummaryVersionScript,
   matchesTargetLanguageScript,
 } from './server/lectureLogic.ts';
 import { db } from './src/db/index.ts';
@@ -547,10 +548,10 @@ export function createApp() {
           const hit = cachedMatches[0];
           const isStaleDemo =
             hit.version.modelUsed === 'demo-offline-v1' && activeProvider !== 'demo';
+          const cachedPoints = safeParseJson<string[]>(hit.version.keyPointsJson, []);
           const isWrongScript =
             activeProvider !== 'demo' &&
-            (summaryLanguage === 'Tamil' || summaryLanguage === 'Sinhala') &&
-            !matchesTargetLanguageScript(hit.version.summaryText, summaryLanguage);
+            !matchesSummaryVersionScript(hit.version.summaryText, cachedPoints, summaryLanguage);
           if (!isStaleDemo && !isWrongScript) {
             res.status(201).json(await serializeSummaryDetail(hit.lecture, hit.summary, summaryLanguage));
             return;
@@ -696,19 +697,21 @@ export function createApp() {
           )
           .limit(1);
 
+        const existingPoints = existing
+          ? safeParseJson<string[]>(existing.keyPointsJson, [])
+          : [];
         const isStaleDemo =
           existing && existing.modelUsed === 'demo-offline-v1' && activeProvider !== 'demo';
         const isWrongScript =
           existing &&
           activeProvider !== 'demo' &&
-          (targetLanguage === 'Tamil' || targetLanguage === 'Sinhala') &&
-          !matchesTargetLanguageScript(existing.summaryText, targetLanguage);
+          !matchesSummaryVersionScript(existing.summaryText, existingPoints, targetLanguage);
 
         if (existing && !isStaleDemo && !isWrongScript) {
           res.json({
             language: existing.language,
             summary_text: existing.summaryText,
-            key_points: safeParseJson<string[]>(existing.keyPointsJson, []),
+            key_points: existingPoints,
             model_used: existing.modelUsed,
             tokens_used: existing.tokensUsed,
             created_at: toIso(existing.createdAt),
@@ -716,12 +719,25 @@ export function createApp() {
           return;
         }
 
-        const [baseVersion] = await db
+        const allVersions = await db
           .select()
           .from(summaryLanguages)
           .where(eq(summaryLanguages.summaryId, summary.id))
-          .orderBy(asc(summaryLanguages.id))
-          .limit(1);
+          .orderBy(asc(summaryLanguages.id));
+
+        const baseVersion =
+          allVersions.find(
+            (v) =>
+              v.language !== targetLanguage &&
+              v.language === 'Simple English' &&
+              matchesTargetLanguageScript(v.summaryText, v.language),
+          ) ||
+          allVersions.find(
+            (v) =>
+              v.language !== targetLanguage &&
+              matchesTargetLanguageScript(v.summaryText, v.language),
+          ) ||
+          allVersions[0];
 
         if (!baseVersion) {
           throw new ServiceError(400, 'No source summary', 'No base summary version exists to translate.');

@@ -39,7 +39,7 @@ export default function Toast({
         {isError ? (
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
         ) : (
-          <CheckCircle2 className="w-4 h-4 text-[#087F8C] shrink-0 mt-0.5" />
+          <CheckCircle2 className="w-4 h-4 text-[#1B7AC8] shrink-0 mt-0.5" />
         )}
         <span className="flex-1 leading-relaxed">{toast.message}</span>
         {onDismiss && (

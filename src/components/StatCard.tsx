@@ -15,24 +15,24 @@ interface StatCardProps {
 
 const TONE_STYLES: Record<StatCardTone, { iconBg: string; iconText: string; glow: string }> = {
   teal: {
-    iconBg: 'bg-gradient-to-br from-[#DCF3F4] to-[#EBF9F9] border border-[#C6E8E9]',
-    iconText: 'text-[#087F8C]',
-    glow: 'hover:border-[#45C6C8]',
+    iconBg: 'bg-gradient-to-br from-[#ECEBFE] to-[#F3F2FF] border border-[#D4D1FA]',
+    iconText: 'text-[#5B52E8]',
+    glow: 'hover:border-[#8982EF]',
   },
   lagoon: {
-    iconBg: 'bg-gradient-to-br from-[#D8F4F6] to-[#EBFBFC] border border-[#BFEAEF]',
-    iconText: 'text-[#0E9AA7]',
-    glow: 'hover:border-[#45C6C8]',
+    iconBg: 'bg-gradient-to-br from-[#DFEFFB] to-[#EEF7FD] border border-[#C2DEF4]',
+    iconText: 'text-[#1E78D4]',
+    glow: 'hover:border-[#5BA8E4]',
   },
   ocean: {
-    iconBg: 'bg-gradient-to-br from-[#DCECF7] to-[#EDF5FB] border border-[#C4DFEF]',
-    iconText: 'text-[#1D6F9F]',
-    glow: 'hover:border-[#74B4DA]',
+    iconBg: 'bg-gradient-to-br from-[#DCF3F5] to-[#ECF9FA] border border-[#BDE4E8]',
+    iconText: 'text-[#0E92A0]',
+    glow: 'hover:border-[#49C2CC]',
   },
   mint: {
-    iconBg: 'bg-gradient-to-br from-[#DAF4EE] to-[#ECFBF7] border border-[#BFE8DD]',
-    iconText: 'text-[#0D8A78]',
-    glow: 'hover:border-[#56C2AD]',
+    iconBg: 'bg-gradient-to-br from-[#DAF6EE] to-[#ECFBF7] border border-[#B9E9DB]',
+    iconText: 'text-[#10A482]',
+    glow: 'hover:border-[#42C8A6]',
   },
 };
 

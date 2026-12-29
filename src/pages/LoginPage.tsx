@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpen, CheckCircle2, Globe2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,7 @@ import { getErrorMessage } from '../services/api';
 import PasswordInput from '../components/PasswordInput';
 import BrandMark from '../components/BrandMark';
 import { isUniversityEmail, UNIVERSITY_EMAIL_ERROR } from '../utils/validation';
+import studyHeroImg from '../assets/images/student_doll_hero_1798568183642.jpg';
 
 const SAFE_REDIRECT_ROUTES = new Set([
   '/',
@@ -31,6 +32,8 @@ export default function LoginPage() {
   const from = requestedPath && SAFE_REDIRECT_ROUTES.has(requestedPath) ? requestedPath : '/';
   const registrationNotice = state?.successMessage || '';
 
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState(state?.registeredEmail || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -45,22 +48,42 @@ export default function LoginPage() {
     return <Navigate to="/" replace />;
   }
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
+
+    const formData = new FormData(e.currentTarget);
+    const liveEmail = String(formData.get('email') ?? email);
+    const livePassword = String(formData.get('password') ?? password);
+    const trimmedEmail = liveEmail.trim();
+
+    if (liveEmail !== email) setEmail(liveEmail);
+    if (livePassword !== password) setPassword(livePassword);
+
+    if (!trimmedEmail && !livePassword) {
       setError('Please enter your university email and password.');
+      emailRef.current?.focus();
+      return;
+    }
+    if (!trimmedEmail) {
+      setError('Please enter your university email.');
+      emailRef.current?.focus();
+      return;
+    }
+    if (!livePassword) {
+      setError('Please enter your password.');
+      passwordRef.current?.focus();
       return;
     }
     if (!isUniversityEmail(trimmedEmail)) {
       setError(UNIVERSITY_EMAIL_ERROR);
+      emailRef.current?.focus();
       return;
     }
 
     setSubmitting(true);
     try {
-      await login(trimmedEmail, password);
+      await login(trimmedEmail, livePassword);
       navigate(from, { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, 'Invalid university email or password.'));
@@ -91,54 +114,75 @@ export default function LoginPage() {
       <div className="lm-auth-orb-1" aria-hidden="true" />
       <div className="lm-auth-orb-2" aria-hidden="true" />
 
-      <div className="relative z-10 w-full max-w-[1040px] grid grid-cols-1 md:grid-cols-12 rounded-2xl overflow-hidden border border-[#CDE6E7] bg-white shadow-[0_24px_60px_-24px_rgba(8,127,140,0.34)] lm-fade-up">
-        {/* Left Deep Ocean-Teal Brand Panel */}
-        <div className="md:col-span-6 lm-auth-panel text-white p-8 sm:p-10 lg:p-12 flex flex-col justify-between">
+      <div className="relative z-10 w-full max-w-[1040px] grid grid-cols-1 md:grid-cols-12 rounded-2xl overflow-hidden border border-[#CDE0EB] bg-white shadow-[0_26px_64px_-24px_rgba(37,112,202,0.34)] lm-fade-up">
+        {/* Left Violet-Indigo → Emerald-Mint → Deep Ocean Teal Brand Panel */}
+        <div className="md:col-span-6 lm-auth-panel text-white px-7 pt-0 pb-7 sm:px-9 sm:pb-9 lg:px-10 lg:pb-9 flex flex-col justify-between">
           <div className="relative z-10">
-            <div className="inline-flex items-center gap-2.5 mb-8">
+            {/* Seamless 3D student vignette matching reference layout */}
+            <div className="relative -mx-7 sm:-mx-9 lg:-mx-10 -mb-6 sm:-mb-7 overflow-hidden">
+              <div className="lm-hero-illus-float [mask-image:linear-gradient(to_bottom,black_78%,transparent_100%)]">
+                <img
+                  src={studyHeroImg}
+                  alt="3D student studying with multilingual lecture notes, audio waves, and glowing brain"
+                  referrerPolicy="no-referrer"
+                  className="w-full aspect-[4/3] object-cover object-center block"
+                />
+              </div>
+              <div
+                className="hidden sm:flex flex-col items-start absolute top-[35%] left-[57.5%] px-2.5 py-1.5 rounded-xl bg-white/95 text-[#172B3A] text-[10px] font-bold leading-[1.2] shadow-[0_10px_24px_-6px_rgba(16,42,86,0.38)] lm-float-gentle"
+                aria-hidden="true"
+              >
+                <span>Tamil,</span>
+                <span>Sinhala,</span>
+                <span>English</span>
+                <span className="absolute -left-1 bottom-2 w-2.5 h-2.5 bg-white/95 rotate-45 rounded-[1px]" />
+              </div>
+            </div>
+
+            <div className="relative z-10 inline-flex items-center gap-2.5 mb-3.5">
               <BrandMark inverted size="md" />
               <span className="font-display font-bold text-lg tracking-tight text-white">
-                Lecture<span className="text-[#B8ECEB]">Mind</span>
+                Lecture<span className="text-[#C7F9ED]">Mind</span>
               </span>
             </div>
 
-            <h1 className="text-3xl sm:text-[34px] font-bold leading-[1.2] tracking-tight text-white">
+            <h1 className="text-2xl sm:text-[31px] font-bold leading-[1.18] tracking-tight text-white">
               Revise smarter, in the language you understand.
             </h1>
-            <p className="mt-4 text-sm sm:text-[15px] text-[#E0F5F5] leading-relaxed">
+            <p className="mt-3 text-sm text-[#E4F4FA] leading-relaxed">
               Turn lecture PDFs, Word notes, text, and audio recordings into structured summaries,
               bilingual technical glossaries, and exam-ready revision kits.
             </p>
 
-            <ul className="mt-8 space-y-3.5 text-sm text-[#EAF8F8]">
+            <ul className="mt-5 space-y-2.5 text-sm text-[#EDF8FC]">
               <li className="flex items-start gap-3">
-                <span className="w-8 h-8 rounded-lg bg-white/14 border border-white/20 flex items-center justify-center shrink-0 mt-0.5">
-                  <Globe2 className="w-4 h-4 text-[#B8ECEB]" />
+                <span className="w-8 h-8 rounded-lg bg-[#18B98E]/28 border border-[#96F2D9]/35 flex items-center justify-center shrink-0 mt-0.5">
+                  <Globe2 className="w-4 h-4 text-[#BDF9E8]" />
                 </span>
-                <span className="pt-1">Tamil, Sinhala, and Simple English summaries grounded in your notes</span>
+                <span className="pt-1">Tamil, Sinhala, and Simple English summaries</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="w-8 h-8 rounded-lg bg-white/14 border border-white/20 flex items-center justify-center shrink-0 mt-0.5">
-                  <BookOpen className="w-4 h-4 text-[#B8ECEB]" />
+                <span className="w-8 h-8 rounded-lg bg-[#6962F0]/30 border border-[#C5C1FF]/35 flex items-center justify-center shrink-0 mt-0.5">
+                  <BookOpen className="w-4 h-4 text-[#DEDBFF]" />
                 </span>
-                <span className="pt-1">Bilingual EN · SI · TA glossaries, MCQs, flashcards, and short Q&amp;A</span>
+                <span className="pt-1">Bilingual EN – SI – TA glossaries, MCQs, flashcards</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="w-8 h-8 rounded-lg bg-white/14 border border-white/20 flex items-center justify-center shrink-0 mt-0.5">
-                  <ShieldCheck className="w-4 h-4 text-[#B8ECEB]" />
+                <span className="w-8 h-8 rounded-lg bg-[#F5B041]/25 border border-[#FAD79A]/35 flex items-center justify-center shrink-0 mt-0.5">
+                  <ShieldCheck className="w-4 h-4 text-[#FDE5B8]" />
                 </span>
-                <span className="pt-1">Secure university account access with personal revision library</span>
+                <span className="pt-1">Secure university revision library</span>
               </li>
             </ul>
           </div>
 
-          <p className="relative z-10 mt-10 pt-5 border-t border-white/18 text-xs text-[#CCF0F0]">
+          <p className="relative z-10 mt-5 pt-3.5 border-t border-white/18 text-xs text-[#D2F2EE]">
             Academic study workspace · Tamil · Sinhala · Simple English
           </p>
         </div>
 
         {/* Right Form Panel */}
-        <div className="md:col-span-6 p-7 sm:p-10 lg:p-12 flex flex-col justify-center bg-white">
+        <div className="md:col-span-6 p-7 sm:p-10 lg:p-12 flex flex-col justify-center bg-[#FAFBFD]">
           <div className="w-full max-w-sm mx-auto">
             <h2 className="text-2xl font-bold text-[#172B3A]">Welcome back</h2>
             <p className="mt-1.5 text-sm text-[#64748B]">
@@ -157,10 +201,27 @@ export default function LoginPage() {
 
             {error && (
               <div
-                className="mt-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-700"
+                className="mt-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-700 lm-shake space-y-2"
                 role="alert"
               >
-                {error}
+                <p>{error}</p>
+                {/incorrect|invalid/i.test(error) && (
+                  <p className="text-xs text-rose-800/90">
+                    <Link
+                      to="/forgot-password"
+                      className="font-semibold underline underline-offset-2 hover:text-[#1D74D4]"
+                    >
+                      Reset your password
+                    </Link>
+                    {' · '}
+                    <Link
+                      to="/register"
+                      className="font-semibold underline underline-offset-2 hover:text-[#1D74D4]"
+                    >
+                      Create an account
+                    </Link>
+                  </p>
+                )}
               </div>
             )}
 
@@ -173,7 +234,9 @@ export default function LoginPage() {
                   University email
                 </label>
                 <input
+                  ref={emailRef}
                   id="login-email"
+                  name="email"
                   type="email"
                   autoComplete="email"
                   value={email}
@@ -194,15 +257,18 @@ export default function LoginPage() {
                   </label>
                   <Link
                     to="/forgot-password"
-                    className="text-xs font-semibold text-[#087F8C] hover:text-[#066B76] transition-colors"
+                    className="text-xs font-semibold text-[#1D74D4] hover:text-[#119A82] transition-colors"
                   >
                     Forgot password?
                   </Link>
                 </div>
                 <PasswordInput
+                  inputRef={passwordRef}
                   id="login-password"
+                  name="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
                   autoComplete="current-password"
                 />
               </div>
@@ -217,16 +283,16 @@ export default function LoginPage() {
             </form>
 
             <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[#E2F0F1]" />
+              <div className="h-px flex-1 bg-[#DCE8EE]" />
               <span className="text-xs text-[#64748B]">or</span>
-              <div className="h-px flex-1 bg-[#E2F0F1]" />
+              <div className="h-px flex-1 bg-[#DCE8EE]" />
             </div>
 
             <button
               type="button"
               onClick={handleGoogleSignIn}
               disabled={submitting || googleLoading}
-              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#F7FCFC] border border-[#C8DFE0] hover:border-[#45C6C8] text-[#172B3A] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 min-h-[44px]"
+              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#F3F8FC] border border-[#C8DCE6] hover:border-[#3AA4D6] text-[#172B3A] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 min-h-[44px]"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -253,7 +319,7 @@ export default function LoginPage() {
               New to LectureMind?{' '}
               <Link
                 to="/register"
-                className="font-semibold text-[#087F8C] hover:text-[#066B76] transition-colors"
+                className="font-semibold text-[#1D74D4] hover:text-[#119A82] transition-colors"
               >
                 Create an account
               </Link>

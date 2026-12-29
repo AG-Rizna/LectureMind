@@ -10,6 +10,7 @@ import {
   demoGenerateJson,
   detectSourceLanguage,
   isUniversityEmail,
+  matchesSummaryVersionScript,
   matchesTargetLanguageScript,
   sanitizeQuickRevisionData,
   stripRepeatedHeadersFooters,
@@ -210,6 +211,36 @@ test('matchesTargetLanguageScript verifies Tamil, Sinhala, and Simple English ou
     matchesTargetLanguageScript(
       'Information security protects data confidentiality, integrity, and availability.',
       'Simple English',
+    ),
+    true,
+  );
+  assert.equal(
+    matchesTargetLanguageScript(
+      'தகவல் பாதுகாப்பு அச்சுறுத்தல்கள் மற்றும் பலவீனங்கள் பற்றிய சுருக்கம்.',
+      'Simple English',
+    ),
+    false,
+  );
+  assert.equal(
+    matchesTargetLanguageScript(
+      'තොරතුරු ආරක්ෂණ තර්ජන සහ දුර්වලතා පිළිබඳ සාරාංශය.',
+      'Tamil',
+    ),
+    false,
+  );
+  assert.equal(
+    matchesSummaryVersionScript(
+      'தகவல் பாதுகாப்பு அச்சுறுத்தல்கள் மற்றும் பலவீனங்கள் பற்றிய சுருக்கம்.',
+      ['A threat can cause harm to an information system and exploit a weakness.'],
+      'Tamil',
+    ),
+    false,
+  );
+  assert.equal(
+    matchesSummaryVersionScript(
+      'තොරතුරු ආරක්ෂණ තර්ජන සහ දුර්වලතා පිළිබඳ සාරාංශය.',
+      ['තර්ජනයක් යනු පද්ධතියකට හානි කළ හැකි විභව හේතුවකි.'],
+      'Sinhala',
     ),
     true,
   );

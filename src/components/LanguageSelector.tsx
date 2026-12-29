@@ -23,7 +23,7 @@ export default function LanguageSelector({
 
   return (
     <div
-      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EAF5F5] border border-[#D8EAEB]`}
+      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} flex-wrap items-center gap-1 p-1 rounded-xl bg-[#EAF2F7] border border-[#D4E3EC]`}
       role="group"
       aria-label={ariaLabel}
     >
@@ -38,7 +38,7 @@ export default function LanguageSelector({
             onClick={() => onChange(lang.id)}
             className={`${padClass} ${fullWidth ? 'flex-1 text-center' : ''} rounded-lg transition-all whitespace-nowrap shrink-0 disabled:opacity-60 ${
               isActive
-                ? 'bg-[#FFFFFF] text-[#087F8C] font-semibold shadow-[0_1px_2px_rgba(23,43,58,0.08)] border border-[#D8EAEB]'
+                ? 'bg-[#FFFFFF] text-[#1575B8] font-semibold shadow-[0_2px_6px_-2px_rgba(37,124,224,0.2)] border border-[#C7DFEC]'
                 : 'text-[#64748B] hover:text-[#172B3A] font-medium border border-transparent'
             }`}
           >
