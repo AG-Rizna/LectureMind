@@ -23,6 +23,7 @@ import {
 } from './server/aiService.ts';
 import { extractLectureFile, validateOptionalAudio } from './server/documentExtractor.ts';
 import {
+  buildDashboardStats,
   calculateSusScore,
   computeContentHash,
   detectSourceLanguage,
@@ -1164,6 +1165,92 @@ export function createApp() {
           created_at: toIso(t.createdAt),
         })),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Student Dashboard Stats Route
+  app.get('/api/v1/dashboard/stats', requireAuth, async (req: AuthRequest, res, next) => {
+    try {
+      const userId = req.currentUser!.id;
+      const [userLectures, userComms] = await Promise.all([
+        db
+          .select({
+            id: lectures.id,
+            title: lectures.title,
+            subject: lectures.subject,
+            createdAt: lectures.createdAt,
+          })
+          .from(lectures)
+          .where(eq(lectures.userId, userId))
+          .orderBy(desc(lectures.createdAt)),
+        db
+          .select({
+            id: commTranslations.id,
+            sinhalaInput: commTranslations.sinhalaInput,
+            createdAt: commTranslations.createdAt,
+          })
+          .from(commTranslations)
+          .where(eq(commTranslations.userId, userId))
+          .orderBy(desc(commTranslations.createdAt))
+          .limit(25),
+      ]);
+
+      const lectureIds = userLectures.map((l) => l.id);
+      const [userSummaries, userGlossary] =
+        lectureIds.length > 0
+          ? await Promise.all([
+              db
+                .select({
+                  id: summaries.id,
+                  lectureId: summaries.lectureId,
+                  summaryLength: summaries.summaryLength,
+                  isSavedToLibrary: summaries.isSavedToLibrary,
+                  createdAt: summaries.createdAt,
+                })
+                .from(summaries)
+                .where(inArray(summaries.lectureId, lectureIds)),
+              db
+                .select({ lectureId: glossaryTerms.lectureId })
+                .from(glossaryTerms)
+                .where(inArray(glossaryTerms.lectureId, lectureIds)),
+            ])
+          : [[], []];
+
+      const summaryIds = userSummaries.map((s) => s.id);
+      const [userSummaryLangs, userQuickRevisions] =
+        summaryIds.length > 0
+          ? await Promise.all([
+              db
+                .select({
+                  summaryId: summaryLanguages.summaryId,
+                  targetLanguage: summaryLanguages.language,
+                  createdAt: summaryLanguages.createdAt,
+                })
+                .from(summaryLanguages)
+                .where(inArray(summaryLanguages.summaryId, summaryIds)),
+              db
+                .select({
+                  summaryId: quickRevisions.summaryId,
+                  targetLanguage: quickRevisions.language,
+                  createdAt: quickRevisions.createdAt,
+                })
+                .from(quickRevisions)
+                .where(inArray(quickRevisions.summaryId, summaryIds)),
+            ])
+          : [[], []];
+
+      const stats = buildDashboardStats({
+        lectures: userLectures,
+        summaries: userSummaries,
+        summaryLanguages: userSummaryLangs,
+        quickRevisions: userQuickRevisions,
+        glossaryTerms: userGlossary,
+        commTranslations: userComms,
+      });
+
+      res.json(stats);
     } catch (error) {
       next(error);
     }

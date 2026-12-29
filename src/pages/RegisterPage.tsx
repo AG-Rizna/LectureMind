@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import { BookOpen, Globe2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { AuthLoadingScreen } from '../components/ProtectedRoute';
 import { getErrorMessage } from '../services/api';
 import PasswordInput from '../components/PasswordInput';
+import BrandMark from '../components/BrandMark';
 import { isUniversityEmail, UNIVERSITY_EMAIL_ERROR } from '../utils/validation';
 
 export default function RegisterPage() {
@@ -94,65 +95,78 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen aqua-canvas text-[#082F49] relative overflow-hidden flex items-center justify-center p-4 sm:p-8">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
-        <div className="absolute -top-24 -left-24 w-[440px] h-[440px] rounded-full bg-[#22D3EE]/30 blur-[120px]" />
-        <div className="absolute bottom-0 right-0 w-[460px] h-[460px] rounded-full bg-[#38BDF8]/30 blur-[130px]" />
-      </div>
+    <div className="min-h-screen lm-auth-bg text-[#172B3A] flex items-center justify-center p-4 sm:p-6 lg:p-8">
+      <div className="lm-auth-orb-1" aria-hidden="true" />
+      <div className="lm-auth-orb-2" aria-hidden="true" />
 
-      <div className="relative z-10 w-full max-w-5xl grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
-        <div className="md:col-span-5 glass-panel rounded-3xl p-8 sm:p-10 flex flex-col justify-center relative overflow-hidden">
-          <div className="pointer-events-none absolute -bottom-16 -right-16 w-56 h-56 rounded-full bg-[#22D3EE]/25 blur-[80px]" />
+      <div className="relative z-10 w-full max-w-[1040px] grid grid-cols-1 md:grid-cols-12 rounded-2xl overflow-hidden border border-[#CDE6E7] bg-white shadow-[0_24px_60px_-24px_rgba(8,127,140,0.34)] lm-fade-up">
+        {/* Left Deep Ocean-Teal Brand Panel */}
+        <div className="md:col-span-5 lm-auth-panel text-white p-8 sm:p-10 flex flex-col justify-between">
           <div className="relative z-10">
-            <div className="inline-flex items-center gap-2.5 mb-6">
-              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#06B6D4] via-[#0EA5E9] to-[#0284C7] text-white flex items-center justify-center shadow-[0_6px_20px_rgba(6,182,212,0.4)]">
-                <Sparkles className="w-4 h-4 stroke-[2.3]" />
-              </span>
-              <span className="font-display font-bold text-lg tracking-tight text-[#082F49]">
-                Lecture<span className="text-[#0284C7]">Mind</span>
+            <div className="inline-flex items-center gap-2.5 mb-8">
+              <BrandMark inverted size="md" />
+              <span className="font-display font-bold text-lg tracking-tight text-white">
+                Lecture<span className="text-[#B8ECEB]">Mind</span>
               </span>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-bold leading-tight tracking-tight heading-glow">
-              Revise smarter, in the language you understand.
+
+            <h1 className="text-3xl font-bold leading-[1.2] tracking-tight text-white">
+              Start building your multilingual study library.
             </h1>
-            <p className="mt-4 text-sm sm:text-base text-[#164E63] leading-relaxed">
+            <p className="mt-4 text-sm text-[#E0F5F5] leading-relaxed">
               Create your personal revision workspace in seconds using your university email and
               registration number.
             </p>
-            <div className="mt-7 flex flex-wrap gap-2">
-              {['Tamil', 'Sinhala', 'Simple English'].map((lang) => (
-                <span
-                  key={lang}
-                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#CFFAFE] text-[#0E7490] border border-[#06B6D4]/35"
-                >
-                  {lang}
+
+            <ul className="mt-8 space-y-3.5 text-sm text-[#EAF8F8]">
+              <li className="flex items-start gap-3">
+                <span className="w-8 h-8 rounded-lg bg-white/14 border border-white/20 flex items-center justify-center shrink-0 mt-0.5">
+                  <Globe2 className="w-4 h-4 text-[#B8ECEB]" />
                 </span>
-              ))}
-            </div>
+                <span className="pt-1">Summarize lectures in Tamil, Sinhala, or Simple English</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="w-8 h-8 rounded-lg bg-white/14 border border-white/20 flex items-center justify-center shrink-0 mt-0.5">
+                  <BookOpen className="w-4 h-4 text-[#B8ECEB]" />
+                </span>
+                <span className="pt-1">Save summaries, glossaries, and revision kits per account</span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="w-8 h-8 rounded-lg bg-white/14 border border-white/20 flex items-center justify-center shrink-0 mt-0.5">
+                  <ShieldCheck className="w-4 h-4 text-[#B8ECEB]" />
+                </span>
+                <span className="pt-1">Private academic records synced securely to your profile</span>
+              </li>
+            </ul>
           </div>
+
+          <p className="relative z-10 mt-10 pt-5 border-t border-white/18 text-xs text-[#CCF0F0]">
+            Academic study workspace · Tamil · Sinhala · Simple English
+          </p>
         </div>
 
-        <div className="md:col-span-7 glass-panel rounded-3xl p-7 sm:p-10 flex flex-col justify-center">
+        {/* Right Form Panel */}
+        <div className="md:col-span-7 p-7 sm:p-10 lg:p-12 flex flex-col justify-center bg-white">
           <div className="w-full max-w-md mx-auto">
-            <h2 className="text-2xl font-bold text-[#082F49]">Create an account</h2>
-            <p className="mt-1 text-sm text-[#0E7490]">
+            <h2 className="text-2xl font-bold text-[#172B3A]">Create an account</h2>
+            <p className="mt-1.5 text-sm text-[#64748B]">
               Quick student sign-up with your university email.
             </p>
 
             {error && (
               <div
-                className="mt-4 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs sm:text-sm text-rose-700"
+                className="mt-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-700"
                 role="alert"
               >
                 {error}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-3.5" noValidate>
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
               <div>
                 <label
                   htmlFor="reg-email"
-                  className="block text-xs font-semibold text-[#0E7490] mb-1"
+                  className="block text-xs font-semibold text-[#172B3A] mb-1.5"
                 >
                   University email
                 </label>
@@ -163,16 +177,16 @@ export default function RegisterPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@stu.vau.ac.lk"
-                  className="glass-input px-3.5 py-2.5"
+                  className="lm-input px-3.5 py-2.5"
                   required
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label
                     htmlFor="reg-no"
-                    className="block text-xs font-semibold text-[#0E7490] mb-1"
+                    className="block text-xs font-semibold text-[#172B3A] mb-1.5"
                   >
                     Registration no.
                   </label>
@@ -182,14 +196,14 @@ export default function RegisterPage() {
                     value={registrationNo}
                     onChange={(e) => setRegistrationNo(e.target.value)}
                     placeholder="YYYY/ICTS/XX"
-                    className="glass-input px-3.5 py-2.5"
+                    className="lm-input px-3.5 py-2.5"
                     required
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="reg-name"
-                    className="block text-xs font-semibold text-[#0E7490] mb-1"
+                    className="block text-xs font-semibold text-[#172B3A] mb-1.5"
                   >
                     Full name
                   </label>
@@ -200,7 +214,7 @@ export default function RegisterPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Your full name"
-                    className="glass-input px-3.5 py-2.5"
+                    className="lm-input px-3.5 py-2.5"
                     required
                   />
                 </div>
@@ -209,7 +223,7 @@ export default function RegisterPage() {
               <div>
                 <label
                   htmlFor="reg-password"
-                  className="block text-xs font-semibold text-[#0E7490] mb-1"
+                  className="block text-xs font-semibold text-[#172B3A] mb-1.5"
                 >
                   LectureMind password (min. 8 characters)
                 </label>
@@ -219,16 +233,16 @@ export default function RegisterPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
                 />
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[#0E7490] glass-inset rounded-lg px-2.5 py-1.5">
-                  Create a new password specifically for LectureMind — do not reuse your actual
-                  university email password.
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[#64748B]">
+                  Choose a dedicated password for LectureMind — do not reuse your university email
+                  password.
                 </p>
               </div>
 
               <div>
                 <label
                   htmlFor="reg-confirm"
-                  className="block text-xs font-semibold text-[#0E7490] mb-1"
+                  className="block text-xs font-semibold text-[#172B3A] mb-1.5"
                 >
                   Confirm password
                 </label>
@@ -243,25 +257,23 @@ export default function RegisterPage() {
               <button
                 type="submit"
                 disabled={submitting || googleLoading}
-                className="w-full py-2.5 px-4 rounded-xl btn-aqua disabled:opacity-60 text-sm"
+                className="w-full py-2.5 px-4 rounded-xl lm-btn-primary disabled:opacity-60 text-sm min-h-[44px]"
               >
                 {submitting ? 'Creating account...' : 'Create account'}
               </button>
             </form>
 
             <div className="my-4 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[#0EA5E9]/20" />
-              <span className="text-[11px] font-medium uppercase tracking-wider text-[#0E7490]/80">
-                or
-              </span>
-              <div className="h-px flex-1 bg-[#0EA5E9]/20" />
+              <div className="h-px flex-1 bg-[#E2F0F1]" />
+              <span className="text-xs text-[#64748B]">or</span>
+              <div className="h-px flex-1 bg-[#E2F0F1]" />
             </div>
 
             <button
               type="button"
               onClick={handleGoogleSignIn}
               disabled={submitting || googleLoading}
-              className="w-full py-2.5 px-4 rounded-xl bg-white/85 hover:bg-white border border-[#0EA5E9]/30 hover:border-[#06B6D4]/60 text-[#082F49] font-semibold text-sm flex items-center justify-center gap-2.5 shadow-[0_2px_10px_rgba(14,116,144,0.08)] transition-all disabled:opacity-60"
+              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#F7FCFC] border border-[#C8DFE0] hover:border-[#45C6C8] text-[#172B3A] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 min-h-[44px]"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -284,11 +296,11 @@ export default function RegisterPage() {
               <span>{googleLoading ? 'Signing in...' : 'Continue with Google'}</span>
             </button>
 
-            <p className="mt-5 text-center text-xs sm:text-sm text-[#0E7490]">
+            <p className="mt-5 text-center text-xs sm:text-sm text-[#64748B]">
               Already have an account?{' '}
               <Link
                 to="/login"
-                className="font-semibold text-[#0284C7] hover:text-[#082F49] transition-colors"
+                className="font-semibold text-[#087F8C] hover:text-[#066B76] transition-colors"
               >
                 Log in
               </Link>

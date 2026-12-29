@@ -12,10 +12,9 @@ import {
 import api, { getErrorMessage } from '../services/api';
 import DisclaimerBanner from '../components/DisclaimerBanner';
 import GlossaryCard, { type GlossaryItem } from '../components/GlossaryCard';
+import LanguageSelector from '../components/LanguageSelector';
 import QuickRevisionCard, { type QuickRevisionData } from '../components/QuickRevisionCard';
 import Toast, { type ToastMessage } from '../components/Toast';
-
-const LANGUAGES = ['Tamil', 'Sinhala', 'Simple English'] as const;
 
 interface SummaryVersion {
   language: string;
@@ -45,7 +44,7 @@ function renderInlineFormatting(text: string) {
   return tokens.map((token, idx) => {
     if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-[#082F49]">
+        <strong key={idx} className="font-semibold text-[#172B3A]">
           {token.slice(2, -2)}
         </strong>
       );
@@ -54,7 +53,7 @@ function renderInlineFormatting(text: string) {
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 rounded bg-[#ECFEFF] border border-[#06B6D4]/35 text-[13px] font-mono text-[#0369A1]"
+          className="px-1.5 py-0.5 rounded bg-[#E8F6F6] border border-[#B8ECEB] text-[13px] font-mono text-[#087F8C]"
         >
           {token.slice(1, -1)}
         </code>
@@ -133,13 +132,13 @@ function StructuredSummaryContent({ text }: { text?: string }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5 max-w-[68ch]">
       {blocks.map((block, idx) => {
         if (block.type === 'h2') {
           return (
             <h3
               key={idx}
-              className="text-[15px] font-bold text-[#0369A1] pt-3 first:pt-0 tracking-tight border-b border-[#0EA5E9]/20 pb-1"
+              className="text-[15px] font-bold text-[#087F8C] pt-3 first:pt-0 tracking-tight border-b border-[#EAF3F3] pb-1.5"
             >
               {renderInlineFormatting(block.text)}
             </h3>
@@ -147,7 +146,7 @@ function StructuredSummaryContent({ text }: { text?: string }) {
         }
         if (block.type === 'h3') {
           return (
-            <h4 key={idx} className="text-sm font-semibold text-[#0284C7] pt-2">
+            <h4 key={idx} className="text-sm font-semibold text-[#172B3A] pt-2">
               {renderInlineFormatting(block.text)}
             </h4>
           );
@@ -156,7 +155,7 @@ function StructuredSummaryContent({ text }: { text?: string }) {
           return (
             <ol
               key={idx}
-              className="list-decimal pl-5 space-y-1.5 text-sm text-[#082F49] leading-relaxed marker:text-[#0284C7] marker:font-semibold"
+              className="list-decimal pl-5 space-y-2 text-sm text-[#172B3A] leading-[1.75] marker:text-[#087F8C] marker:font-semibold"
             >
               {block.items.map((item, j) => (
                 <li key={j}>{renderInlineFormatting(item)}</li>
@@ -168,7 +167,7 @@ function StructuredSummaryContent({ text }: { text?: string }) {
           return (
             <ul
               key={idx}
-              className="list-disc pl-5 space-y-1.5 text-sm text-[#082F49] leading-relaxed marker:text-[#06B6D4]"
+              className="list-disc pl-5 space-y-2 text-sm text-[#172B3A] leading-[1.75] marker:text-[#45C6C8]"
             >
               {block.items.map((item, j) => (
                 <li key={j}>{renderInlineFormatting(item)}</li>
@@ -177,7 +176,7 @@ function StructuredSummaryContent({ text }: { text?: string }) {
           );
         }
         return (
-          <p key={idx} className="text-sm text-[#082F49] leading-relaxed">
+          <p key={idx} className="text-sm text-[#172B3A] leading-[1.75]">
             {renderInlineFormatting(block.text)}
           </p>
         );
@@ -347,8 +346,8 @@ export default function SummaryDetailPage() {
 
   if (loading) {
     return (
-      <div className="py-16 flex flex-col items-center justify-center text-[#0E7490]">
-        <Loader2 className="w-6 h-6 animate-spin text-[#06B6D4] mb-2" />
+      <div className="py-16 flex flex-col items-center justify-center text-[#64748B]">
+        <Loader2 className="w-6 h-6 animate-spin text-[#087F8C] mb-2" />
         <p className="text-sm">Loading lecture summary...</p>
       </div>
     );
@@ -356,12 +355,12 @@ export default function SummaryDetailPage() {
 
   if (error && !data) {
     return (
-      <div className="glass-panel rounded-3xl p-8 text-center">
+      <div className="lm-card rounded-2xl p-8 text-center">
         <p className="text-sm text-rose-700">{error}</p>
         <button
           type="button"
           onClick={() => navigate('/library')}
-          className="mt-4 px-4 py-2 rounded-xl btn-aqua text-xs"
+          className="mt-4 px-4 py-2 rounded-xl lm-btn-primary text-xs min-h-[40px]"
         >
           Back to Revision Library
         </button>
@@ -383,20 +382,19 @@ export default function SummaryDetailPage() {
     <div>
       <Link
         to="/library"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E7490] hover:text-[#082F49] mb-3 transition-colors"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#087F8C] mb-3 transition-colors"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
         <span>Back to revision library</span>
       </Link>
 
-      {/* Top Header */}
-      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-5">
-        <div>
-          <h1 className="text-xl sm:text-[28px] font-bold tracking-tight heading-glow">
+      <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-5">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl lg:text-[28px] font-bold tracking-tight text-[#172B3A]">
             {data.subject ? `${data.subject} – ${data.title}` : data.title}
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-[#0E7490]">
-            Lecture: {data.source_language} · Summary: {activeLang}
+          <p className="mt-1.5 text-xs sm:text-sm text-[#64748B] tabular-nums">
+            Source: {data.source_language} · Active: {activeLang}
             {data.summary_length
               ? ` · ${data.summary_length.charAt(0).toUpperCase()}${data.summary_length.slice(1)}`
               : ''}
@@ -412,12 +410,12 @@ export default function SummaryDetailPage() {
             <button
               type="button"
               onClick={handleCopySummary}
-              className="btn-glass inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium"
+              className="lm-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium min-h-[38px]"
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
               ) : (
-                <Copy className="w-3.5 h-3.5 text-[#0284C7]" />
+                <Copy className="w-3.5 h-3.5 text-[#087F8C]" />
               )}
               <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
@@ -429,9 +427,9 @@ export default function SummaryDetailPage() {
                 state: { lectureId: data.lecture_id, lectureTitle: data.title },
               })
             }
-            className="btn-glass inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium"
+            className="lm-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium min-h-[38px]"
           >
-            <ClipboardCheck className="w-3.5 h-3.5 text-[#0284C7]" />
+            <ClipboardCheck className="w-3.5 h-3.5 text-[#087F8C]" />
             <span>Evaluate</span>
           </button>
           {confirmDelete ? (
@@ -440,7 +438,7 @@ export default function SummaryDetailPage() {
                 type="button"
                 onClick={handleDeleteLecture}
                 disabled={deleting}
-                className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 disabled:opacity-60"
+                className="px-3 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700 disabled:opacity-60 min-h-[38px]"
               >
                 {deleting ? 'Deleting...' : 'Confirm delete'}
               </button>
@@ -448,7 +446,7 @@ export default function SummaryDetailPage() {
                 type="button"
                 onClick={() => setConfirmDelete(false)}
                 disabled={deleting}
-                className="btn-glass px-2.5 py-1.5 rounded-xl text-xs font-medium"
+                className="lm-btn-secondary px-3 py-2 rounded-xl text-xs font-medium min-h-[38px]"
               >
                 Cancel
               </button>
@@ -460,7 +458,7 @@ export default function SummaryDetailPage() {
               disabled={deleting}
               title="Delete lecture"
               aria-label="Delete lecture"
-              className="p-2 rounded-xl bg-white/80 border border-[#0EA5E9]/25 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 text-[#0E7490] transition-colors"
+              className="p-2 rounded-xl bg-white border border-[#DCEEEE] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 text-[#64748B] transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -468,27 +466,15 @@ export default function SummaryDetailPage() {
         </div>
       </header>
 
-      {/* Language Switcher Pills */}
-      <div className="flex flex-wrap items-center gap-2 mb-5" role="group" aria-label="Summary language">
-        {LANGUAGES.map((lang) => {
-          const isActive = activeLang === lang;
-          return (
-            <button
-              key={lang}
-              type="button"
-              aria-pressed={isActive}
-              disabled={translating}
-              onClick={() => handleLanguageSwitch(lang)}
-              className={`px-4 py-1.5 rounded-full text-xs transition-all ${
-                isActive ? 'pill-active' : 'pill-inactive'
-              }`}
-            >
-              {lang}
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <LanguageSelector
+          value={activeLang}
+          onChange={handleLanguageSwitch}
+          disabled={translating}
+          ariaLabel="Summary language"
+        />
         {translatingLang && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0284C7] ml-1">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#087F8C]">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             Generating {translatingLang} version...
           </span>
@@ -497,38 +483,37 @@ export default function SummaryDetailPage() {
 
       {error && (
         <div
-          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs sm:text-sm text-rose-700"
+          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-800"
           role="alert"
         >
           {error}
         </div>
       )}
 
-      {/* Main 2-Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-5">
-          <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-6">
+          <div className="lm-card rounded-2xl p-5 sm:p-7 space-y-6">
             {translatingLang && !currentVersion ? (
-              <div className="py-10 flex flex-col items-center text-[#0E7490]">
-                <Loader2 className="w-5 h-5 animate-spin text-[#06B6D4] mb-2" />
+              <div className="py-10 flex flex-col items-center text-[#64748B]">
+                <Loader2 className="w-5 h-5 animate-spin text-[#087F8C] mb-2" />
                 <p className="text-xs">Translating lecture summary to {translatingLang}...</p>
               </div>
             ) : currentVersion ? (
               <>
                 <section>
-                  <h2 className="text-base font-bold text-[#082F49] mb-3">Summary</h2>
+                  <h2 className="text-base font-bold text-[#172B3A] mb-3">Summary</h2>
                   <StructuredSummaryContent text={currentVersion.summary_text} />
                 </section>
 
-                <section className="pt-4 border-t border-[#0EA5E9]/20">
-                  <h2 className="text-base font-bold text-[#082F49] mb-3.5">Key points</h2>
-                  <ol className="space-y-3">
+                <section className="pt-5 border-t border-[#EAF3F3]">
+                  <h2 className="text-base font-bold text-[#172B3A] mb-3.5">Key points</h2>
+                  <ol className="space-y-3 max-w-[68ch]">
                     {(currentVersion.key_points || []).map((point, idx) => (
                       <li key={idx} className="flex items-start gap-3">
-                        <span className="w-6 h-6 rounded-full bg-gradient-to-br from-[#CFFAFE] to-[#BAE6FD] border border-[#06B6D4]/40 text-[#0369A1] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                        <span className="w-6 h-6 rounded-lg bg-[#E8F6F6] text-[#087F8C] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                           {idx + 1}
                         </span>
-                        <span className="text-sm text-[#082F49] leading-relaxed">
+                        <span className="text-sm text-[#172B3A] leading-[1.75]">
                           {renderInlineFormatting(point)}
                         </span>
                       </li>
@@ -537,7 +522,7 @@ export default function SummaryDetailPage() {
                 </section>
               </>
             ) : (
-              <p className="text-sm text-[#0E7490]">
+              <p className="text-sm text-[#64748B]">
                 Select a language above to generate or view its summary.
               </p>
             )}
@@ -556,10 +541,10 @@ export default function SummaryDetailPage() {
             type="button"
             onClick={handleSaveToLibrary}
             disabled={saving || !!data.is_saved_to_library}
-            className={`w-full py-3 px-4 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
+            className={`w-full py-3 px-4 rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2 min-h-[46px] ${
               data.is_saved_to_library
-                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                : 'btn-aqua'
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'lm-btn-primary'
             }`}
           >
             {data.is_saved_to_library && <BookmarkCheck className="w-4 h-4" />}
@@ -573,7 +558,7 @@ export default function SummaryDetailPage() {
           </button>
         </div>
 
-        <div className="lg:col-span-5 lg:sticky lg:top-24">
+        <div className="lg:col-span-5 lg:sticky lg:top-20">
           <GlossaryCard terms={data.glossary || []} />
         </div>
       </div>

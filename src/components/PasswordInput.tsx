@@ -32,14 +32,14 @@ export default function PasswordInput({
         onChange={onChange}
         placeholder={placeholder}
         required={required}
-        className={`glass-input pl-3.5 pr-10 py-2.5 ${className}`}
+        className={`lm-input pl-3.5 pr-11 py-2.5 ${className}`}
       />
       <button
         type="button"
         onClick={() => setVisible((prev) => !prev)}
         aria-label={visible ? 'Hide password' : 'Show password'}
         title={visible ? 'Hide password' : 'Show password'}
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#0E7490] hover:text-[#082F49] focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/30"
+        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#64748B] hover:text-[#087F8C] hover:bg-[#F2FAFA] transition-colors"
       >
         {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
       </button>

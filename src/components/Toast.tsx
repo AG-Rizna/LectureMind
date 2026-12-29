@@ -27,26 +27,26 @@ export default function Toast({
   const isError = toast.type === 'error';
 
   return (
-    <div className="fixed bottom-20 md:bottom-6 right-4 z-50 max-w-sm w-full sm:w-auto">
+    <div className="fixed bottom-5 right-4 left-4 sm:left-auto z-50 max-w-sm sm:w-full lm-toast-in">
       <div
-        className={`flex items-start gap-2.5 px-4 py-3 rounded-2xl backdrop-blur-xl shadow-[0_10px_30px_rgba(14,116,144,0.18)] border text-sm ${
+        className={`flex items-start gap-2.5 px-4 py-3 rounded-xl shadow-[0_14px_32px_-10px_rgba(8,127,140,0.28)] border text-sm ${
           isError
-            ? 'bg-rose-50/95 border-rose-300 text-rose-900'
-            : 'bg-white/92 border-[#06B6D4]/45 text-[#082F49]'
+            ? 'bg-rose-50 border-rose-200 text-rose-900'
+            : 'bg-white border-[#B8D8DA] text-[#172B3A]'
         }`}
         role="status"
       >
         {isError ? (
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
         ) : (
-          <CheckCircle2 className="w-4 h-4 text-[#0284C7] shrink-0 mt-0.5" />
+          <CheckCircle2 className="w-4 h-4 text-[#087F8C] shrink-0 mt-0.5" />
         )}
         <span className="flex-1 leading-relaxed">{toast.message}</span>
         {onDismiss && (
           <button
             type="button"
             onClick={onDismiss}
-            className="text-[#0E7490] hover:text-[#082F49] transition-colors"
+            className="text-[#64748B] hover:text-[#172B3A] transition-colors p-0.5 rounded"
             aria-label="Dismiss notification"
           >
             <X className="w-4 h-4" />

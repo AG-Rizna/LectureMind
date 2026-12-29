@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
   FileText,
   Loader2,
   Music,
-  Sparkles,
   Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { usePreferredLanguage } from '../hooks/usePreferredLanguage';
+import { isSupportedLanguage, type SummaryLanguageId } from '../constants/languages';
 import DisclaimerBanner from '../components/DisclaimerBanner';
+import LanguageSelector from '../components/LanguageSelector';
 import Toast, { type ToastMessage } from '../components/Toast';
 import { extractLectureFileInBrowser } from '../utils/clientDocumentExtractor';
 import { splitAudioFileForUpload } from '../utils/clientAudioSplitter';
@@ -56,14 +59,17 @@ const AUDIO_EXTS = [
 
 export default function NewSummaryPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { refreshProfile } = useAuth();
+  const [preferredLanguage, setPreferredLanguage] = usePreferredLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
+  const consumedPendingFileRef = useRef(false);
 
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('');
   const [lectureText, setLectureText] = useState('');
-  const [summaryLanguage, setSummaryLanguage] = useState('Tamil');
+  const [summaryLanguage, setSummaryLanguage] = useState<SummaryLanguageId>(preferredLanguage);
   const [summaryLength, setSummaryLength] = useState('Detailed');
   const [includeGlossary, setIncludeGlossary] = useState(true);
 
@@ -84,9 +90,16 @@ export default function NewSummaryPage() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const pillBtn = (active: boolean) =>
-    `px-3.5 py-1.5 rounded-full text-xs transition-all duration-200 ${
-      active ? 'pill-active' : 'pill-inactive'
+  const handleLanguageChange = (nextLang: string) => {
+    if (isSupportedLanguage(nextLang)) {
+      setSummaryLanguage(nextLang);
+      setPreferredLanguage(nextLang);
+    }
+  };
+
+  const segmentBtn = (active: boolean) =>
+    `flex-1 min-w-[120px] px-3 py-2 rounded-lg text-xs font-semibold transition-all duration-150 ${
+      active ? 'lm-segment-active' : 'lm-segment-inactive'
     }`;
 
   const runCostEstimate = async (
@@ -415,6 +428,18 @@ export default function NewSummaryPage() {
     }
   };
 
+  useEffect(() => {
+    if (consumedPendingFileRef.current) return;
+    const state = location.state as { pendingFile?: File } | null;
+    if (state?.pendingFile instanceof File) {
+      consumedPendingFileRef.current = true;
+      const pending = state.pendingFile;
+      navigate(location.pathname, { replace: true, state: null });
+      void handleFileExtract(pending);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
   const clearAudio = () => {
     setAudioFile(null);
     setAudioNote('');
@@ -491,25 +516,52 @@ export default function NewSummaryPage() {
   return (
     <div>
       <header className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight heading-glow">New Summary</h1>
-        <p className="mt-1 text-sm text-[#164E63]">
-          Upload lecture PDFs, Word notes, text, or audio — source language is detected
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#087F8C]">
+          AI Lecture Processor
+        </p>
+        <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#172B3A]">
+          New Summary
+        </h1>
+        <p className="mt-1 text-sm text-[#64748B]">
+          Upload lecture PDFs, Word notes, text, or audio recordings — source language is detected
           automatically.
         </p>
       </header>
 
       {error && (
         <div
-          className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-sm text-rose-700"
+          className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-800"
           role="alert"
         >
           {error}
         </div>
       )}
 
+      {(extracting || uploadingAudio || generating) && (
+        <div
+          className="mb-5 lm-card rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3"
+          role="status"
+          aria-live="polite"
+        >
+          <Loader2 className="w-4 h-4 animate-spin text-[#087F8C] shrink-0" />
+          <span className="text-xs sm:text-sm font-medium text-[#172B3A]">
+            {uploadingAudio
+              ? audioProgress || 'Transcribing audio recording...'
+              : extracting
+                ? 'Extracting readable text from your document...'
+                : `Generating structured ${summaryLanguage} summary and revision glossary...`}
+          </span>
+          {uploadProgress > 0 && (extracting || uploadingAudio) && (
+            <span className="ml-auto text-xs font-semibold text-[#087F8C] tabular-nums">
+              {uploadProgress}%
+            </span>
+          )}
+        </div>
+      )}
+
       <form onSubmit={handleGenerate} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-7 space-y-5">
-          <div className="glass-panel rounded-3xl p-5 sm:p-6">
+          <div className="lm-card rounded-2xl p-5 sm:p-6">
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -521,19 +573,19 @@ export default function NewSummaryPage() {
                 setDragging(false);
                 void handleFileExtract(e.dataTransfer.files?.[0]);
               }}
-              className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-all duration-200 ${
+              className={`group rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-all duration-200 ${
                 dragging
-                  ? 'border-[#06B6D4] bg-[#CFFAFE]/70 shadow-[0_0_24px_rgba(6,182,212,0.2)]'
-                  : 'border-[#06B6D4]/45 bg-white/55 hover:border-[#0284C7] hover:bg-white/75'
+                  ? 'lm-dropzone-active'
+                  : 'border-[#9ADCDD] bg-gradient-to-b from-[#F4FBFB] to-[#ECF8F8] hover:border-[#0E9AA7] hover:shadow-[0_12px_28px_-18px_rgba(8,127,140,0.3)]'
               }`}
             >
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#06B6D4] to-[#0EA5E9] text-white flex items-center justify-center mx-auto shadow-[0_6px_18px_rgba(6,182,212,0.32)]">
-                <Upload className="w-5 h-5" />
+              <div className="lm-icon-float w-12 h-12 rounded-2xl bg-gradient-to-br from-[#087F8C] to-[#45C6C8] text-white flex items-center justify-center mx-auto shadow-[0_8px_18px_-6px_rgba(8,127,140,0.42)]">
+                <Upload className="w-5 h-5" strokeWidth={2} />
               </div>
-              <p className="mt-3.5 text-sm font-semibold text-[#082F49]">
-                Drag &amp; drop lecture file here, or browse
+              <p className="mt-3.5 text-sm font-semibold text-[#172B3A]">
+                Drag and drop a lecture file here, or browse
               </p>
-              <p className="mt-1 text-xs text-[#0E7490]">
+              <p className="mt-1 text-xs text-[#64748B]">
                 PDF, DOCX, DOC, TXT (max 25 MB) · Audio recordings (max 50 MB)
               </p>
 
@@ -557,7 +609,7 @@ export default function NewSummaryPage() {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={extracting}
-                  className="btn-aqua px-4 py-2 rounded-xl text-xs"
+                  className="lm-btn-primary px-4 py-2.5 rounded-xl text-xs min-h-[42px]"
                 >
                   {extracting ? 'Extracting...' : 'Choose file'}
                 </button>
@@ -565,9 +617,9 @@ export default function NewSummaryPage() {
                   type="button"
                   onClick={() => audioInputRef.current?.click()}
                   disabled={uploadingAudio}
-                  className="btn-glass px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center gap-1.5"
+                  className="lm-btn-secondary px-4 py-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 min-h-[42px]"
                 >
-                  <Music className="w-3.5 h-3.5 text-[#0284C7]" />
+                  <Music className="w-3.5 h-3.5 text-[#087F8C]" />
                   <span>
                     {uploadingAudio ? audioProgress || 'Transcribing audio...' : 'Optional audio'}
                   </span>
@@ -576,9 +628,9 @@ export default function NewSummaryPage() {
 
               {(extracting || uploadingAudio) && uploadProgress > 0 && (
                 <div className="mt-4 max-w-xs mx-auto">
-                  <div className="h-1.5 rounded-full bg-[#CFFAFE] overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-[#DCEEEE] overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-[#06B6D4] to-[#0284C7] transition-all"
+                      className="h-full bg-[#087F8C] transition-all"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
@@ -586,9 +638,9 @@ export default function NewSummaryPage() {
               )}
 
               {selectedFile && (
-                <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#CFFAFE] border border-[#06B6D4]/40 text-xs text-[#082F49] font-medium">
-                  <FileText className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <span>
+                <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E8F6F6] border border-[#B8ECEB] text-xs text-[#172B3A] font-medium max-w-full">
+                  <FileText className="w-3.5 h-3.5 text-[#087F8C] shrink-0" />
+                  <span className="truncate">
                     {selectedFile.name}
                     {pageCount ? ` (${pageCount} page${pageCount > 1 ? 's' : ''})` : ''}
                     {selectedFile.ocrPages > 0 ? ` · OCR ${selectedFile.ocrPages}` : ''}
@@ -597,7 +649,7 @@ export default function NewSummaryPage() {
                     type="button"
                     onClick={clearUpload}
                     aria-label="Remove uploaded file"
-                    className="hover:text-[#082F49] transition-colors"
+                    className="text-[#64748B] hover:text-[#172B3A] transition-colors shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -606,23 +658,23 @@ export default function NewSummaryPage() {
 
               {audioFile && (
                 <div
-                  className={`mt-2.5 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium ${
+                  className={`mt-2.5 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium max-w-full ${
                     audioStatus === 'error'
-                      ? 'bg-rose-50 border-rose-300 text-rose-800'
+                      ? 'bg-rose-50 border-rose-200 text-rose-800'
                       : audioStatus === 'partial'
-                        ? 'bg-amber-50 border-amber-300 text-amber-900'
-                        : 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                        ? 'bg-amber-50 border-amber-200 text-amber-900'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                   }`}
                 >
                   <Music className="w-3.5 h-3.5 shrink-0" />
-                  <span>
+                  <span className="truncate">
                     {audioFile}: {audioNote}
                   </span>
                   <button
                     type="button"
                     onClick={clearAudio}
                     aria-label="Remove audio attachment"
-                    className="opacity-75 hover:opacity-100 ml-1"
+                    className="opacity-75 hover:opacity-100 ml-1 shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -632,24 +684,24 @@ export default function NewSummaryPage() {
 
             {extractWarning && (
               <div
-                className="mt-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs sm:text-[13px] text-amber-900 flex items-start gap-2.5"
+                className="mt-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-[13px] text-amber-900 flex items-start gap-2.5"
                 role="alert"
               >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
                 <div>
-                  <p className="font-semibold">Limited text extracted from PDF</p>
+                  <p className="font-semibold">Limited text extracted</p>
                   <p className="mt-0.5 leading-relaxed">{extractWarning}</p>
                 </div>
               </div>
             )}
           </div>
 
-          <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="lm-card rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
                   htmlFor="lecture-title"
-                  className="block text-xs font-semibold text-[#0E7490] mb-1.5"
+                  className="block text-xs font-semibold text-[#172B3A] mb-1.5"
                 >
                   Lecture title
                 </label>
@@ -659,13 +711,13 @@ export default function NewSummaryPage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., Lecture 4: Normalization"
-                  className="glass-input px-3.5 py-2.5"
+                  className="lm-input px-3.5 py-2.5"
                 />
               </div>
               <div>
                 <label
                   htmlFor="lecture-subject"
-                  className="block text-xs font-semibold text-[#0E7490] mb-1.5"
+                  className="block text-xs font-semibold text-[#172B3A] mb-1.5"
                 >
                   Subject / Course
                 </label>
@@ -675,23 +727,23 @@ export default function NewSummaryPage() {
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="e.g., Database Systems"
-                  className="glass-input px-3.5 py-2.5"
+                  className="lm-input px-3.5 py-2.5"
                 />
               </div>
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <label
                   htmlFor="lecture-text"
-                  className="block text-xs font-semibold text-[#082F49]"
+                  className="block text-xs font-semibold text-[#172B3A]"
                 >
                   {selectedFile
                     ? 'Extracted lecture text preview (original language)'
                     : 'Or paste lecture text (any language)'}
                 </label>
                 {lectureText.length > 0 && (
-                  <span className="text-[11px] font-medium text-[#0284C7]">
+                  <span className="text-[11px] font-medium text-[#64748B] tabular-nums">
                     {lectureText.trim() ? lectureText.trim().split(/\s+/).length.toLocaleString() : 0}{' '}
                     words · {lectureText.length.toLocaleString()} chars
                   </span>
@@ -703,59 +755,51 @@ export default function NewSummaryPage() {
                 value={lectureText}
                 onChange={(e) => setLectureText(e.target.value)}
                 onBlur={() => void runCostEstimate()}
-                placeholder="Paste your lecture text here..."
-                className="glass-input px-3.5 py-3 resize-y leading-relaxed"
+                placeholder="Paste your lecture notes or transcript here..."
+                className="lm-input px-3.5 py-3 resize-y leading-relaxed"
               />
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-5 glass-panel rounded-3xl p-5 sm:p-6 space-y-5 lg:sticky lg:top-24">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-[#082F49]">Summary settings</h2>
-            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#CFFAFE] border border-[#06B6D4]/35 text-[#0E7490]">
-              Auto-detect source
-            </span>
+        <div className="lg:col-span-5 lm-card rounded-2xl p-5 sm:p-6 space-y-5 lg:sticky lg:top-20">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#EAF3F3]">
+            <h2 className="text-base font-bold text-[#172B3A]">Summary settings</h2>
+            <span className="text-xs text-[#64748B]">Auto-detect source</span>
           </div>
 
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
-              <p className="text-xs font-semibold text-[#0E7490]">Summary language</p>
+              <p className="text-xs font-semibold text-[#172B3A]">Summary language</p>
               <span
                 data-testid="selected-summary-language"
-                className="text-[11px] font-semibold text-[#0284C7]"
+                className="text-xs font-semibold text-[#087F8C]"
               >
-                Selected: {summaryLanguage}
+                {summaryLanguage}
               </span>
             </div>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Summary language">
-              {['Tamil', 'Sinhala', 'Simple English'].map((lang) => {
-                const isActive = summaryLanguage === lang;
-                return (
-                  <button
-                    key={lang}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => setSummaryLanguage(lang)}
-                    className={pillBtn(isActive)}
-                  >
-                    {lang}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-2 text-[11px] text-[#0E7490] leading-relaxed">
-              The generated summary will be written in{' '}
-              <strong className="font-semibold text-[#082F49]">{summaryLanguage}</strong>. Your
-              extracted text preview on the left stays in the original document language.
+            <LanguageSelector
+              value={summaryLanguage}
+              onChange={handleLanguageChange}
+              fullWidth
+              ariaLabel="Summary language"
+            />
+            <p className="mt-2 text-xs text-[#64748B] leading-relaxed">
+              The summary will be written in{' '}
+              <strong className="font-semibold text-[#172B3A]">{summaryLanguage}</strong>. Your
+              extracted preview stays in its original language.
             </p>
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-[#0E7490] mb-2">Summary length</p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Summary length">
+            <p className="text-xs font-semibold text-[#172B3A] mb-2">Summary depth</p>
+            <div
+              className="inline-flex w-full items-center gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC]"
+              role="group"
+              aria-label="Summary length"
+            >
               {[
-                { value: 'Short', label: 'Short · 5 key points' },
+                { value: 'Short', label: 'Short · 5 points' },
                 { value: 'Detailed', label: 'Detailed · Topic-wise' },
               ].map((opt) => {
                 const isActive = summaryLength === opt.value;
@@ -765,7 +809,7 @@ export default function NewSummaryPage() {
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setSummaryLength(opt.value)}
-                    className={pillBtn(isActive)}
+                    className={segmentBtn(isActive)}
                   >
                     {opt.label}
                   </button>
@@ -774,33 +818,33 @@ export default function NewSummaryPage() {
             </div>
           </div>
 
-          <label className="flex items-center gap-3 cursor-pointer select-none glass-inset rounded-xl px-3.5 py-2.5 hover:border-[#06B6D4]/50 transition-colors">
+          <label className="flex items-center gap-3 cursor-pointer select-none lm-inset rounded-xl px-3.5 py-3 hover:border-[#45C6C8] transition-colors">
             <button
               type="button"
               role="checkbox"
               aria-checked={includeGlossary}
               aria-label="Include technical glossary (EN · SI · TA)"
               onClick={() => setIncludeGlossary((prev) => !prev)}
-              className={`w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 ${
+              className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
                 includeGlossary
-                  ? 'bg-gradient-to-br from-[#06B6D4] to-[#0EA5E9] border-[#0284C7] text-white shadow-sm'
-                  : 'bg-white border-[#0EA5E9]/40'
+                  ? 'bg-[#087F8C] border-[#087F8C] text-white'
+                  : 'bg-white border-[#CBD5E1]'
               }`}
             >
               {includeGlossary && <Check className="w-3 h-3 stroke-[3]" />}
             </button>
-            <span className="text-xs sm:text-[13px] font-medium text-[#082F49]">
+            <span className="text-xs sm:text-[13px] font-medium text-[#172B3A]">
               Include technical glossary (EN · SI · TA)
             </span>
           </label>
 
           {estimate && (
-            <div className="glass-inset rounded-xl px-3.5 py-2.5 text-xs text-[#0E7490] flex items-center justify-between">
+            <div className="lm-inset rounded-xl px-3.5 py-2.5 text-xs text-[#64748B] flex items-center justify-between tabular-nums">
               <span>
                 Est. {estimate.estimated_chunks} chunk{estimate.estimated_chunks > 1 ? 's' : ''} ·{' '}
                 ~{estimate.estimated_input_tokens} tokens
               </span>
-              <span className="font-semibold text-[#082F49]">
+              <span className="font-semibold text-[#172B3A]">
                 ~${estimate.estimated_cost_usd.toFixed(5)}
               </span>
             </div>
@@ -811,12 +855,12 @@ export default function NewSummaryPage() {
           <button
             type="submit"
             disabled={generating}
-            className="w-full py-3 px-4 rounded-xl btn-aqua disabled:opacity-60 text-sm flex items-center justify-center gap-2"
+            className="w-full py-3 px-4 rounded-xl lm-btn-primary disabled:opacity-60 text-sm flex items-center justify-center gap-2 min-h-[46px]"
           >
             {generating ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Sparkles className="w-4 h-4" />
+              <Wand2 className="w-4 h-4" />
             )}
             <span>
               {generating

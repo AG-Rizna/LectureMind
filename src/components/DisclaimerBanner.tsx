@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 export default function DisclaimerBanner({ compact = false }: { compact?: boolean }) {
   return (
     <div
-      className={`bg-amber-50/90 text-amber-900 border border-amber-300/80 backdrop-blur-md rounded-xl flex items-start gap-2.5 ${
+      className={`bg-amber-50 text-amber-900 border border-amber-200 rounded-xl flex items-start gap-2.5 ${
         compact ? 'px-3.5 py-2.5 text-xs' : 'px-4 py-3 text-xs sm:text-[13px]'
       }`}
       role="note"

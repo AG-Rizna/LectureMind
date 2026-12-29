@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   analyzeTextDensity,
   assemblePageSections,
+  buildDashboardStats,
   calculateSusScore,
   chunkText,
   cleanSinglePageText,
@@ -248,3 +249,80 @@ test('audio splitter resamples stereo to 12 kHz mono WAV chunks under 2.7 MB', (
     assert.ok(chunk.byteLength < 2.7 * 1024 * 1024);
   }
 });
+
+test('buildDashboardStats aggregates real totals, languages, subjects, and recent activity accurately', () => {
+  const empty = buildDashboardStats({
+    lectures: [],
+    summaries: [],
+    summaryLanguages: [],
+    quickRevisions: [],
+    glossaryTerms: [],
+    commTranslations: [],
+  });
+  assert.deepEqual(empty.totals, {
+    lectures: 0,
+    summaries: 0,
+    saved_summaries: 0,
+    glossary_terms: 0,
+    quick_revisions: 0,
+    helper_translations: 0,
+  });
+  assert.deepEqual(empty.by_language, { Tamil: 0, Sinhala: 0, 'Simple English': 0 });
+  assert.deepEqual(empty.top_subjects, []);
+  assert.deepEqual(empty.recent_activity, []);
+
+  const stats = buildDashboardStats({
+    lectures: [
+      { id: 1, title: 'SQL Basics', subject: 'Databases', createdAt: '2026-12-01T10:00:00Z' },
+      { id: 2, title: 'Normalization', subject: 'Databases', createdAt: '2026-12-02T10:00:00Z' },
+      { id: 3, title: 'OSI Model', subject: 'Networks', createdAt: '2026-12-03T10:00:00Z' },
+    ],
+    summaries: [
+      { id: 10, lectureId: 1, summaryLength: 'short', isSavedToLibrary: true, createdAt: '2026-12-01T10:01:00Z' },
+      { id: 11, lectureId: 2, summaryLength: 'detailed', isSavedToLibrary: false, createdAt: '2026-12-02T10:01:00Z' },
+      { id: 12, lectureId: 3, summaryLength: 'detailed', isSavedToLibrary: true, createdAt: '2026-12-03T10:01:00Z' },
+    ],
+    summaryLanguages: [
+      { summaryId: 10, targetLanguage: 'Tamil', createdAt: '2026-12-01T10:01:00Z' },
+      { summaryId: 10, targetLanguage: 'Tamil', createdAt: '2026-12-01T10:05:00Z' },
+      { summaryId: 10, targetLanguage: 'Sinhala', createdAt: '2026-12-04T09:00:00Z' },
+      { summaryId: 11, targetLanguage: 'Simple English', createdAt: '2026-12-02T10:01:00Z' },
+      { summaryId: 12, targetLanguage: 'Tamil', createdAt: '2026-12-03T10:01:00Z' },
+    ],
+    quickRevisions: [
+      { summaryId: 11, targetLanguage: 'Simple English', createdAt: '2026-12-05T08:00:00Z' },
+    ],
+    glossaryTerms: [
+      { lectureId: 1 },
+      { lectureId: 1 },
+      { lectureId: 2 },
+    ],
+    commTranslations: [
+      { id: 50, sinhalaInput: 'හෙට assignment එක කීයටද?', createdAt: '2026-12-06T12:00:00Z' },
+    ],
+  });
+
+  assert.deepEqual(stats.totals, {
+    lectures: 3,
+    summaries: 3,
+    saved_summaries: 2,
+    glossary_terms: 3,
+    quick_revisions: 1,
+    helper_translations: 1,
+  });
+  assert.deepEqual(stats.by_language, {
+    Tamil: 2,
+    Sinhala: 1,
+    'Simple English': 1,
+  });
+  assert.deepEqual(stats.by_length, { short: 1, detailed: 2 });
+  assert.deepEqual(stats.top_subjects, [
+    { subject: 'Databases', count: 2 },
+    { subject: 'Networks', count: 1 },
+  ]);
+  assert.equal(stats.recent_activity[0].type, 'helper');
+  assert.equal(stats.recent_activity[1].type, 'revision');
+  assert.equal(stats.recent_activity[2].type, 'summary');
+  assert.equal(stats.recent_activity[2].subtitle, 'Translated to Sinhala');
+});
+

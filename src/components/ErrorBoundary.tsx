@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { Sparkles } from 'lucide-react';
+import BrandMark from './BrandMark';
 
 interface Props {
   children: ReactNode;
@@ -23,19 +23,19 @@ export default class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen aqua-canvas text-[#082F49] flex items-center justify-center p-6">
-          <div className="glass-panel rounded-3xl max-w-md w-full p-8 text-center space-y-4">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#06B6D4] via-[#0EA5E9] to-[#0284C7] text-white flex items-center justify-center mx-auto shadow-[0_6px_22px_rgba(6,182,212,0.4)]">
-              <Sparkles className="w-5 h-5" />
+        <div className="min-h-screen bg-[#F2FAFA] text-[#172B3A] flex items-center justify-center p-6">
+          <div className="lm-card rounded-2xl max-w-md w-full p-8 text-center space-y-4">
+            <div className="flex justify-center">
+              <BrandMark size="lg" />
             </div>
-            <h1 className="text-xl font-bold text-[#082F49]">Something went wrong</h1>
-            <p className="text-sm text-[#164E63]">
+            <h1 className="text-xl font-bold text-[#172B3A]">Something went wrong</h1>
+            <p className="text-sm text-[#64748B]">
               The page ran into an unexpected display error. Reload to continue.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="btn-aqua px-5 py-2.5 rounded-xl text-sm"
+              className="lm-btn-primary px-5 py-2.5 rounded-xl text-sm"
             >
               Reload page
             </button>

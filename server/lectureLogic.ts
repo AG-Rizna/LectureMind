@@ -615,3 +615,237 @@ export function demoGenerateJson(userPrompt: string): LLMResult {
     provider: 'demo',
   };
 }
+
+export interface DashboardLectureRow {
+  id: number;
+  title: string;
+  subject: string;
+  createdAt: Date | string;
+}
+
+export interface DashboardSummaryRow {
+  id: number;
+  lectureId: number;
+  summaryLength: string;
+  isSavedToLibrary: boolean;
+  createdAt: Date | string;
+}
+
+export interface DashboardSummaryLangRow {
+  summaryId: number;
+  targetLanguage: string;
+  createdAt: Date | string;
+}
+
+export interface DashboardRevisionRow {
+  summaryId: number;
+  targetLanguage: string;
+  createdAt: Date | string;
+}
+
+export interface DashboardGlossaryRow {
+  lectureId: number;
+}
+
+export interface DashboardCommRow {
+  id: number;
+  sinhalaInput: string;
+  createdAt: Date | string;
+}
+
+export interface DashboardActivityItem {
+  id: string;
+  type: 'lecture' | 'summary' | 'revision' | 'helper';
+  title: string;
+  subtitle: string;
+  timestamp: string;
+  href: string;
+}
+
+export interface DashboardStats {
+  totals: {
+    lectures: number;
+    summaries: number;
+    saved_summaries: number;
+    glossary_terms: number;
+    quick_revisions: number;
+    helper_translations: number;
+  };
+  by_language: {
+    Tamil: number;
+    Sinhala: number;
+    'Simple English': number;
+  };
+  by_length: {
+    short: number;
+    detailed: number;
+  };
+  top_subjects: Array<{ subject: string; count: number }>;
+  recent_activity: DashboardActivityItem[];
+}
+
+function toTimestampIso(value: Date | string): string {
+  if (value instanceof Date) return value.toISOString();
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString();
+}
+
+function toEpochMs(value: Date | string): number {
+  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+export function buildDashboardStats(input: {
+  lectures: DashboardLectureRow[];
+  summaries: DashboardSummaryRow[];
+  summaryLanguages: DashboardSummaryLangRow[];
+  quickRevisions: DashboardRevisionRow[];
+  glossaryTerms: DashboardGlossaryRow[];
+  commTranslations: DashboardCommRow[];
+}): DashboardStats {
+  const byLanguage: DashboardStats['by_language'] = {
+    Tamil: 0,
+    Sinhala: 0,
+    'Simple English': 0,
+  };
+  const seenLangPairs = new Set<string>();
+  const summaryLangsBySummary = new Map<number, DashboardSummaryLangRow[]>();
+
+  for (const row of input.summaryLanguages) {
+    const lang = row.targetLanguage;
+    const key = `${row.summaryId}:${lang}`;
+    if (!seenLangPairs.has(key)) {
+      seenLangPairs.add(key);
+      if (lang === 'Tamil' || lang === 'Sinhala' || lang === 'Simple English') {
+        byLanguage[lang] += 1;
+      }
+    }
+    const list = summaryLangsBySummary.get(row.summaryId) ?? [];
+    list.push(row);
+    summaryLangsBySummary.set(row.summaryId, list);
+  }
+
+  const byLength: DashboardStats['by_length'] = { short: 0, detailed: 0 };
+  let savedSummaries = 0;
+  const latestSummaryByLecture = new Map<number, DashboardSummaryRow>();
+  const summaryById = new Map<number, DashboardSummaryRow>();
+
+  for (const s of input.summaries) {
+    summaryById.set(s.id, s);
+    if (s.summaryLength === 'short') {
+      byLength.short += 1;
+    } else {
+      byLength.detailed += 1;
+    }
+    if (s.isSavedToLibrary) savedSummaries += 1;
+    const existing = latestSummaryByLecture.get(s.lectureId);
+    if (!existing || s.id > existing.id) {
+      latestSummaryByLecture.set(s.lectureId, s);
+    }
+  }
+
+  const lectureById = new Map<number, DashboardLectureRow>();
+  const subjectCounts = new Map<string, number>();
+  for (const lec of input.lectures) {
+    lectureById.set(lec.id, lec);
+    const subj = (lec.subject || '').trim() || 'General Studies';
+    subjectCounts.set(subj, (subjectCounts.get(subj) ?? 0) + 1);
+  }
+
+  const topSubjects = Array.from(subjectCounts.entries())
+    .map(([subject, count]) => ({ subject, count }))
+    .sort((a, b) => b.count - a.count || a.subject.localeCompare(b.subject))
+    .slice(0, 5);
+
+  const activityWithMs: Array<{ item: DashboardActivityItem; ms: number }> = [];
+
+  for (const lec of input.lectures) {
+    const latestSummary = latestSummaryByLecture.get(lec.id);
+    const subj = (lec.subject || '').trim() || 'General Studies';
+    activityWithMs.push({
+      ms: toEpochMs(lec.createdAt),
+      item: {
+        id: `lecture-${lec.id}`,
+        type: 'lecture',
+        title: lec.title,
+        subtitle: latestSummary
+          ? `Uploaded lecture · ${subj}`
+          : `Uploaded · ${subj}`,
+        timestamp: toTimestampIso(lec.createdAt),
+        href: latestSummary ? `/summary/${latestSummary.id}` : '/library',
+      },
+    });
+  }
+
+  for (const [summaryId, versions] of summaryLangsBySummary.entries()) {
+    if (versions.length <= 1) continue;
+    const sorted = [...versions].sort(
+      (a, b) => toEpochMs(a.createdAt) - toEpochMs(b.createdAt),
+    );
+    const summary = summaryById.get(summaryId);
+    const lecture = summary ? lectureById.get(summary.lectureId) : undefined;
+    for (const v of sorted.slice(1)) {
+      activityWithMs.push({
+        ms: toEpochMs(v.createdAt),
+        item: {
+          id: `summary-${summaryId}-${v.targetLanguage}`,
+          type: 'summary',
+          title: lecture?.title || 'Lecture summary',
+          subtitle: `Translated to ${v.targetLanguage}`,
+          timestamp: toTimestampIso(v.createdAt),
+          href: `/summary/${summaryId}`,
+        },
+      });
+    }
+  }
+
+  for (const rev of input.quickRevisions) {
+    const summary = summaryById.get(rev.summaryId);
+    const lecture = summary ? lectureById.get(summary.lectureId) : undefined;
+    activityWithMs.push({
+      ms: toEpochMs(rev.createdAt),
+      item: {
+        id: `revision-${rev.summaryId}-${rev.targetLanguage}`,
+        type: 'revision',
+        title: lecture?.title || 'Quick revision kit',
+        subtitle: `Revision kit generated · ${rev.targetLanguage}`,
+        timestamp: toTimestampIso(rev.createdAt),
+        href: `/summary/${rev.summaryId}`,
+      },
+    });
+  }
+
+  for (const comm of input.commTranslations) {
+    const snippet = comm.sinhalaInput.trim();
+    const shortSnippet = snippet.length > 48 ? `${snippet.slice(0, 48)}…` : snippet;
+    activityWithMs.push({
+      ms: toEpochMs(comm.createdAt),
+      item: {
+        id: `helper-${comm.id}`,
+        type: 'helper',
+        title: shortSnippet || 'Sinhala message translated',
+        subtitle: 'Communication helper translation',
+        timestamp: toTimestampIso(comm.createdAt),
+        href: '/helper',
+      },
+    });
+  }
+
+  activityWithMs.sort((a, b) => b.ms - a.ms);
+
+  return {
+    totals: {
+      lectures: input.lectures.length,
+      summaries: input.summaries.length,
+      saved_summaries: savedSummaries,
+      glossary_terms: input.glossaryTerms.length,
+      quick_revisions: input.quickRevisions.length,
+      helper_translations: input.commTranslations.length,
+    },
+    by_language: byLanguage,
+    by_length: byLength,
+    top_subjects: topSubjects,
+    recent_activity: activityWithMs.slice(0, 8).map((entry) => entry.item),
+  };
+}
+

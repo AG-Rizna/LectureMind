@@ -17,16 +17,6 @@ interface LibraryItem {
   created_at?: string;
 }
 
-function getLangBadgeClass(lang: string): string {
-  if (lang === 'Tamil') {
-    return 'bg-[#CFFAFE] text-[#0E7490] border border-[#06B6D4]/35';
-  }
-  if (lang === 'Sinhala') {
-    return 'bg-[#BAE6FD] text-[#0369A1] border border-[#0EA5E9]/35';
-  }
-  return 'bg-indigo-100 text-indigo-800 border border-indigo-200';
-}
-
 export default function RevisionLibraryPage() {
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [query, setQuery] = useState('');
@@ -56,7 +46,7 @@ export default function RevisionLibraryPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchLibrary(query, languageFilter, savedOnly);
+      void fetchLibrary(query, languageFilter, savedOnly);
     }, 220);
     return () => clearTimeout(timer);
   }, [query, languageFilter, savedOnly]);
@@ -74,60 +64,70 @@ export default function RevisionLibraryPage() {
 
   return (
     <div>
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight heading-glow">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#087F8C]">
+            Study Archive
+          </p>
+          <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#172B3A]">
             Revision Library
           </h1>
-          <p className="mt-1 text-sm text-[#164E63]">
-            Your saved lecture summaries, searchable by subject, topic, and language.
+          <p className="mt-1 text-sm text-[#64748B]">
+            Your lecture summaries and glossaries, searchable by topic, subject, and language.
           </p>
         </div>
         <Link
           to="/new-summary"
-          className="btn-aqua inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm shrink-0"
+          className="sm:hidden lm-btn-primary inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs shrink-0 min-h-[42px]"
         >
           <Plus className="w-4 h-4" />
           <span>New summary</span>
         </Link>
       </header>
 
-      {/* Glass Search & Filter Bar */}
-      <div className="glass-panel rounded-2xl p-4 mb-6 flex flex-col lg:flex-row lg:items-center gap-3">
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="w-4 h-4 text-[#0284C7] absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <div className="lm-card rounded-2xl p-4 mb-6 flex flex-col xl:flex-row xl:items-center gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search topics, summaries, or glossary terms..."
             aria-label="Search topics, summaries, or glossary terms"
-            className="glass-input pl-10 pr-4 py-2"
+            className="lm-input pl-10 pr-4 py-2.5"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {LANGUAGE_FILTERS.map((lang) => {
-            const active = languageFilter === lang;
-            return (
-              <button
-                key={lang}
-                type="button"
-                onClick={() => setLanguageFilter(lang)}
-                className={`px-3.5 py-1.5 rounded-full text-xs transition-all ${
-                  active ? 'pill-active' : 'pill-inactive'
-                }`}
-              >
-                {lang}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC]"
+            role="group"
+            aria-label="Filter by language"
+          >
+            {LANGUAGE_FILTERS.map((lang) => {
+              const active = languageFilter === lang;
+              return (
+                <button
+                  key={lang}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setLanguageFilter(lang)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    active ? 'lm-segment-active' : 'lm-segment-inactive'
+                  }`}
+                >
+                  {lang}
+                </button>
+              );
+            })}
+          </div>
           <button
             type="button"
+            aria-pressed={savedOnly}
             onClick={() => setSavedOnly((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors min-h-[38px] ${
               savedOnly
-                ? 'bg-emerald-100 text-emerald-800 border-emerald-400 shadow-sm'
-                : 'pill-inactive'
+                ? 'bg-[#E8F6F6] text-[#087F8C] border-[#087F8C]'
+                : 'bg-white text-[#64748B] border-[#DCEEEE] hover:text-[#172B3A]'
             }`}
           >
             <BookmarkCheck className="w-3.5 h-3.5" />
@@ -138,7 +138,7 @@ export default function RevisionLibraryPage() {
 
       {error && (
         <div
-          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs sm:text-sm text-rose-700"
+          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-800"
           role="alert"
         >
           {error}
@@ -146,36 +146,36 @@ export default function RevisionLibraryPage() {
       )}
 
       {loading ? (
-        <div className="py-16 flex flex-col items-center text-[#0E7490]">
-          <Loader2 className="w-6 h-6 animate-spin text-[#06B6D4] mb-2" />
+        <div className="py-16 flex flex-col items-center text-[#64748B]">
+          <Loader2 className="w-6 h-6 animate-spin text-[#087F8C] mb-2" />
           <p className="text-sm">Loading revision library...</p>
         </div>
       ) : items.length === 0 ? (
-        <div className="glass-panel rounded-3xl p-10 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-[#CFFAFE] border border-[#06B6D4]/35 text-[#0284C7] flex items-center justify-center mx-auto mb-3.5">
+        <div className="lm-card rounded-2xl p-10 text-center lm-fade-up">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#087F8C] to-[#45C6C8] text-white flex items-center justify-center mx-auto mb-3.5 shadow-[0_8px_18px_-6px_rgba(8,127,140,0.4)]">
             <BookOpen className="w-5 h-5" />
           </div>
-          <h2 className="text-base font-bold text-[#082F49]">
+          <h2 className="text-base font-bold text-[#172B3A]">
             {query || languageFilter !== 'All' || savedOnly
               ? 'No matching lectures found'
               : 'Your revision library is empty'}
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-[#164E63] max-w-md mx-auto">
+          <p className="mt-1 text-xs sm:text-sm text-[#64748B] max-w-md mx-auto">
             {query || languageFilter !== 'All' || savedOnly
               ? 'Try clearing your search or switching filters.'
               : 'Upload a lecture PDF or paste notes in New Summary to generate and save your first multilingual summary.'}
           </p>
           <Link
             to="/new-summary"
-            className="mt-5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl btn-aqua text-xs"
+            className="mt-5 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl lm-btn-primary text-xs min-h-[42px]"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Create first summary</span>
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {items.map((item) => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {items.map((item, idx) => {
             const formattedDate = item.created_at
               ? new Date(item.created_at).toLocaleDateString('en-GB', {
                   day: 'numeric',
@@ -183,52 +183,41 @@ export default function RevisionLibraryPage() {
                   year: 'numeric',
                 })
               : '';
-            const primaryLang = item.languages?.[0] || 'Tamil';
+            const languagesText = (item.languages?.length ? item.languages : ['Tamil']).join(', ');
+            const metaLine = [
+              item.subject || 'General Studies',
+              item.glossary_count > 0 ? `${item.glossary_count} terms` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ');
             const isConfirming = confirmDeleteId === item.lecture_id;
+            const staggerClass =
+              idx % 3 === 0 ? 'lm-stagger-1' : idx % 3 === 1 ? 'lm-stagger-2' : 'lm-stagger-3';
+
             return (
               <div
                 key={item.lecture_id}
-                className="glass-panel-hover rounded-2xl p-5 flex flex-col justify-between group"
+                className={`lm-card-interactive lm-fade-up ${staggerClass} rounded-2xl p-5 flex flex-col justify-between group`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(item.languages || [primaryLang]).map((lang) => (
-                        <span
-                          key={lang}
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${getLangBadgeClass(
-                            lang,
-                          )}`}
-                        >
-                          {lang}
-                        </span>
-                      ))}
-                      {item.is_saved_to_library && (
-                        <span
-                          title="Saved to revision library"
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300"
-                        >
-                          <BookmarkCheck className="w-3 h-3" />
-                          Saved
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[11px] text-[#0E7490]/85 shrink-0">{formattedDate}</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B] tabular-nums">
+                    <span className="font-semibold text-[#087F8C] truncate">
+                      {languagesText}
+                      {item.is_saved_to_library ? ' · Saved' : ''}
+                    </span>
+                    <span className="shrink-0">{formattedDate}</span>
                   </div>
 
-                  <h2 className="mt-3.5 text-base font-bold text-[#082F49] group-hover:text-[#0284C7] transition-colors line-clamp-2">
+                  <h2 className="mt-3 text-base font-bold text-[#172B3A] group-hover:text-[#087F8C] transition-colors line-clamp-2">
                     {item.title}
                   </h2>
-                  <p className="mt-1.5 text-xs text-[#0E7490]">
-                    {item.subject || 'General Studies'}
-                    {item.glossary_count > 0 ? ` · ${item.glossary_count} glossary terms` : ''}
-                  </p>
+                  <p className="mt-1.5 text-xs text-[#64748B]">{metaLine}</p>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-[#0EA5E9]/15 flex items-center justify-between gap-2">
+                <div className="mt-5 pt-3 border-t border-[#EAF3F3] flex items-center justify-between gap-2">
                   <Link
                     to={`/summary/${item.summary_id}`}
-                    className="text-xs font-semibold text-[#0284C7] hover:text-[#082F49] transition-colors"
+                    className="text-xs font-semibold text-[#087F8C] hover:text-[#172B3A] transition-colors"
                   >
                     Open summary →
                   </Link>
@@ -236,15 +225,15 @@ export default function RevisionLibraryPage() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => handleDelete(item.lecture_id)}
-                        className="px-2 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700"
+                        onClick={() => void handleDelete(item.lecture_id)}
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700"
                       >
                         Delete
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="btn-glass px-2 py-1 rounded-lg text-[11px]"
+                        className="lm-btn-secondary px-2.5 py-1 rounded-lg text-[11px]"
                       >
                         Cancel
                       </button>
@@ -254,7 +243,7 @@ export default function RevisionLibraryPage() {
                       type="button"
                       onClick={() => setConfirmDeleteId(item.lecture_id)}
                       aria-label={`Delete ${item.title}`}
-                      className="p-1.5 rounded-lg text-[#0E7490] hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                      className="p-1.5 rounded-lg text-[#64748B] hover:text-rose-600 hover:bg-rose-50 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

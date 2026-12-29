@@ -3,12 +3,12 @@ import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookmarkCheck,
+  BookOpen,
   Check,
   Copy,
   Loader2,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -284,10 +284,13 @@ export default function CommunicationHelperPage() {
   return (
     <div className="min-w-0">
       <header className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight heading-glow">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#087F8C]">
+          Campus Language Bridge
+        </p>
+        <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#172B3A]">
           Sinhala Communication Helper
         </h1>
-        <p className="mt-1 text-sm text-[#164E63]">
+        <p className="mt-1 text-sm text-[#64748B]">
           Understand Sinhala messages in Tamil and learn natural campus phrases with Tamil-script
           pronunciation.
         </p>
@@ -295,7 +298,7 @@ export default function CommunicationHelperPage() {
 
       {error && (
         <div
-          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs sm:text-sm text-rose-700"
+          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-800"
           role="alert"
         >
           {error}
@@ -303,15 +306,14 @@ export default function CommunicationHelperPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left: Glass Translation Workspace */}
         <div className="lg:col-span-6 space-y-4 min-w-0">
-          <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
-            <h2 className="text-base font-bold text-[#082F49]">Understand a Sinhala message</h2>
+          <div className="lm-card rounded-2xl p-5 sm:p-6 space-y-4">
+            <h2 className="text-base font-bold text-[#172B3A]">Understand a Sinhala message</h2>
             <form onSubmit={handleTranslate} className="space-y-3.5">
               <div>
                 <label
                   htmlFor="sinhala-msg"
-                  className="block text-xs font-semibold text-[#0E7490] mb-1.5"
+                  className="block text-xs font-semibold text-[#172B3A] mb-1.5"
                 >
                   Sinhala message from classmate or lecturer
                 </label>
@@ -322,14 +324,14 @@ export default function CommunicationHelperPage() {
                   value={messageInput}
                   onChange={(e) => setMessageInput(e.target.value)}
                   placeholder="Paste or type a Sinhala message..."
-                  className="glass-input px-3.5 py-3 leading-relaxed"
+                  className="lm-input px-3.5 py-3 leading-[1.7] font-sinhala"
                 />
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <button
                   type="submit"
                   disabled={translating}
-                  className="btn-aqua px-4 py-2.5 rounded-xl disabled:opacity-60 text-xs sm:text-sm inline-flex items-center gap-2"
+                  className="lm-btn-primary px-4 py-2.5 rounded-xl disabled:opacity-60 text-xs sm:text-sm inline-flex items-center gap-2 min-h-[42px]"
                 >
                   {translating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{translating ? 'Translating...' : 'Translate to Tamil'}</span>
@@ -337,7 +339,7 @@ export default function CommunicationHelperPage() {
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="btn-glass px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium"
+                  className="lm-btn-secondary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium min-h-[42px]"
                 >
                   Clear
                 </button>
@@ -347,19 +349,19 @@ export default function CommunicationHelperPage() {
 
           {translationResult && (
             <div className="space-y-4">
-              <div className="glass-panel rounded-3xl p-5 border-[#06B6D4]/55 shadow-[0_6px_24px_rgba(6,182,212,0.16)]">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#0284C7] mb-2">
+              <div className="lm-card rounded-2xl p-5 border-[#B8ECEB]">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#087F8C] mb-2">
                   Tamil Translation
                 </p>
-                <p className="text-sm sm:text-base font-semibold text-[#082F49] leading-relaxed break-words">
+                <p className="text-sm sm:text-base font-semibold text-[#172B3A] leading-[1.75] break-words font-tamil">
                   {translationResult.tamil_meaning}
                 </p>
               </div>
 
               {translationResult.suggested_sinhala_reply && (
-                <div className="glass-panel rounded-3xl p-5 space-y-2.5">
+                <div className="lm-card rounded-2xl p-5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#0284C7]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#087F8C]">
                       Suggested Sinhala Reply
                     </p>
                     <button
@@ -371,25 +373,25 @@ export default function CommunicationHelperPage() {
                           'Copied!',
                         )
                       }
-                      className="btn-glass inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0"
+                      className="lm-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium shrink-0"
                     >
                       {copiedKey === 'reply' ? (
                         <Check className="w-3 h-3 text-emerald-600" />
                       ) : (
-                        <Copy className="w-3 h-3 text-[#0284C7]" />
+                        <Copy className="w-3 h-3 text-[#087F8C]" />
                       )}
                       <span>{copiedKey === 'reply' ? 'Copied!' : 'Copy'}</span>
                     </button>
                   </div>
-                  <p className="text-sm sm:text-[15px] font-semibold text-[#082F49] leading-relaxed break-words">
+                  <p className="text-sm sm:text-[15px] font-semibold text-[#172B3A] leading-[1.75] break-words font-sinhala">
                     {translationResult.suggested_sinhala_reply}
                   </p>
                   {translationResult.reply_tamil_pronunciation && (
-                    <div className="glass-inset rounded-xl px-3 py-2 flex items-start gap-2">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E] shrink-0 mt-0.5">
+                    <div className="bg-[#F7FCFC] border border-[#E2F0F0] rounded-xl px-3 py-2 flex items-start gap-2">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#E5F6F5] text-[#087F8C] shrink-0 mt-0.5">
                         SAY
                       </span>
-                      <p className="text-xs text-[#164E63] leading-relaxed break-words min-w-0">
+                      <p className="text-xs text-[#172B3A] leading-[1.7] break-words min-w-0 font-tamil">
                         {translationResult.reply_tamil_pronunciation}
                       </p>
                     </div>
@@ -400,11 +402,11 @@ export default function CommunicationHelperPage() {
           )}
 
           {history.length > 0 && (
-            <div className="glass-panel rounded-3xl p-5">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#0E7490] mb-3">
+            <div className="lm-card rounded-2xl p-5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#64748B] mb-3">
                 Recent translations
               </p>
-              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+              <div className="divide-y divide-[#EAF3F3] max-h-56 overflow-y-auto pr-1">
                 {history.slice(0, 5).map((item) => (
                   <button
                     key={item.id}
@@ -413,12 +415,12 @@ export default function CommunicationHelperPage() {
                       setMessageInput(item.sinhala_input);
                       setTranslationResult(item);
                     }}
-                    className="w-full text-left p-3 rounded-xl glass-inset hover:border-[#06B6D4]/60 hover:bg-white/95 transition-all"
+                    className="w-full text-left py-2.5 px-2 -mx-2 rounded-lg hover:bg-[#F7FCFC] transition-colors"
                   >
-                    <p className="text-xs font-semibold text-[#082F49] truncate">
+                    <p className="text-xs font-semibold text-[#172B3A] truncate font-sinhala">
                       {item.sinhala_input}
                     </p>
-                    <p className="text-xs text-[#0E7490] truncate mt-0.5">
+                    <p className="text-xs text-[#64748B] truncate mt-0.5 font-tamil">
                       {item.tamil_meaning}
                     </p>
                   </button>
@@ -428,26 +430,29 @@ export default function CommunicationHelperPage() {
           )}
         </div>
 
-        {/* Right: Situation Phrases + Custom / Saved Tab */}
-        <div className="lg:col-span-6 glass-panel rounded-3xl p-4 sm:p-6 space-y-4 min-w-0">
+        <div className="lg:col-span-6 lm-card rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-[#082F49]">Situation phrases</h2>
-              <p className="text-[11px] text-[#0E7490]">
-                Tap any phrase to auto-fill it into the translator
+              <h2 className="text-base font-bold text-[#172B3A]">Situation phrases</h2>
+              <p className="text-xs text-[#64748B]">
+                Tap any phrase to load it into the translator
               </p>
             </div>
             <button
               type="button"
               onClick={openMorePhrasesDrawer}
-              className="btn-glass inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0"
+              className="lm-btn-secondary inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold shrink-0 min-h-[38px]"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#0284C7]" />
+              <BookOpen className="w-3.5 h-3.5 text-[#087F8C]" />
               <span>More phrases</span>
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Phrase categories">
+          <div
+            className="flex flex-wrap gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC]"
+            role="tablist"
+            aria-label="Phrase categories"
+          >
             {SITUATIONS.map((sit) => {
               const active = activeSituation === sit;
               return (
@@ -457,8 +462,8 @@ export default function CommunicationHelperPage() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveSituation(sit)}
-                  className={`px-3 py-1.5 rounded-full text-xs transition-all ${
-                    active ? 'pill-active' : 'pill-inactive'
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    active ? 'lm-segment-active' : 'lm-segment-inactive'
                   }`}
                 >
                   {sit}
@@ -470,34 +475,26 @@ export default function CommunicationHelperPage() {
               role="tab"
               aria-selected={activeSituation === SAVED_TAB}
               onClick={() => setActiveSituation(SAVED_TAB)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs transition-all ${
-                activeSituation === SAVED_TAB ? 'pill-active' : 'pill-inactive'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all tabular-nums ${
+                activeSituation === SAVED_TAB ? 'lm-segment-active' : 'lm-segment-inactive'
               }`}
             >
               <Bookmark className="w-3 h-3" />
               <span>{SAVED_TAB}</span>
-              <span
-                className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold ${
-                  activeSituation === SAVED_TAB
-                    ? 'bg-white/25 text-white'
-                    : 'bg-[#CFFAFE] text-[#0369A1]'
-                }`}
-              >
-                {savedPhrases.length}
-              </span>
+              <span className="text-[11px] opacity-80">({savedPhrases.length})</span>
             </button>
           </div>
 
           {activeSituation === SAVED_TAB ? (
             <div className="space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-[#0E7490]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-[#64748B]">
                   Stored privately in your browser for quick access.
                 </p>
                 <button
                   type="button"
                   onClick={() => setShowAddForm((prev) => !prev)}
-                  className="btn-aqua inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs shrink-0"
+                  className="lm-btn-primary inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs shrink-0 min-h-[38px]"
                 >
                   {showAddForm ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>{showAddForm ? 'Cancel' : 'Add custom phrase'}</span>
@@ -507,12 +504,12 @@ export default function CommunicationHelperPage() {
               {showAddForm && (
                 <form
                   onSubmit={handleAddCustomPhrase}
-                  className="glass-inset rounded-2xl p-4 space-y-3 border-[#06B6D4]/45"
+                  className="rounded-xl bg-[#F7FCFC] border border-[#DCEEEE] p-4 space-y-3"
                 >
                   <div>
                     <label
                       htmlFor="custom-sinhala"
-                      className="block text-xs font-semibold text-[#0E7490] mb-1"
+                      className="block text-xs font-semibold text-[#172B3A] mb-1"
                     >
                       Sinhala text *
                     </label>
@@ -522,14 +519,14 @@ export default function CommunicationHelperPage() {
                       value={customSinhala}
                       onChange={(e) => setCustomSinhala(e.target.value)}
                       placeholder="e.g., අපි library එකේ හම්බවෙමුද?"
-                      className="glass-input px-3 py-2 text-xs sm:text-sm"
+                      className="lm-input px-3 py-2 text-xs sm:text-sm font-sinhala"
                       required
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="custom-tamil"
-                      className="block text-xs font-semibold text-[#0E7490] mb-1"
+                      className="block text-xs font-semibold text-[#172B3A] mb-1"
                     >
                       Tamil meaning *
                     </label>
@@ -539,7 +536,7 @@ export default function CommunicationHelperPage() {
                       value={customTamil}
                       onChange={(e) => setCustomTamil(e.target.value)}
                       placeholder="e.g., நாம் நூலகத்தில் சந்திக்கலாமா?"
-                      className="glass-input px-3 py-2 text-xs sm:text-sm"
+                      className="lm-input px-3 py-2 text-xs sm:text-sm font-tamil"
                       required
                     />
                   </div>
@@ -547,7 +544,7 @@ export default function CommunicationHelperPage() {
                     <div>
                       <label
                         htmlFor="custom-pron"
-                        className="block text-xs font-semibold text-[#0E7490] mb-1"
+                        className="block text-xs font-semibold text-[#172B3A] mb-1"
                       >
                         Tamil pronunciation (optional)
                       </label>
@@ -557,13 +554,13 @@ export default function CommunicationHelperPage() {
                         value={customPronunciation}
                         onChange={(e) => setCustomPronunciation(e.target.value)}
                         placeholder="e.g., அபி library எகே ஹம்பவெமுத?"
-                        className="glass-input px-3 py-2 text-xs"
+                        className="lm-input px-3 py-2 text-xs"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="custom-cat"
-                        className="block text-xs font-semibold text-[#0E7490] mb-1"
+                        className="block text-xs font-semibold text-[#172B3A] mb-1"
                       >
                         Category (optional)
                       </label>
@@ -571,7 +568,7 @@ export default function CommunicationHelperPage() {
                         id="custom-cat"
                         value={customCategory}
                         onChange={(e) => setCustomCategory(e.target.value)}
-                        className="glass-input px-3 py-2 text-xs"
+                        className="lm-input px-3 py-2 text-xs"
                       >
                         {[...SITUATIONS, 'Custom'].map((cat) => (
                           <option key={cat} value={cat}>
@@ -583,7 +580,7 @@ export default function CommunicationHelperPage() {
                   </div>
                   <button
                     type="submit"
-                    className="btn-aqua w-full sm:w-auto px-4 py-2 rounded-xl text-xs"
+                    className="lm-btn-primary w-full sm:w-auto px-4 py-2 rounded-xl text-xs min-h-[40px]"
                   >
                     Save phrase
                   </button>
@@ -591,18 +588,18 @@ export default function CommunicationHelperPage() {
               )}
 
               {savedPhrases.length === 0 ? (
-                <div className="glass-inset rounded-2xl p-6 text-center space-y-2.5">
-                  <p className="text-sm font-semibold text-[#082F49]">No saved phrases yet</p>
-                  <p className="text-xs text-[#0E7490] max-w-xs mx-auto leading-relaxed">
+                <div className="rounded-xl bg-[#F7FCFC] border border-[#E2F0F0] p-6 text-center space-y-2.5">
+                  <p className="text-sm font-semibold text-[#172B3A]">No saved phrases yet</p>
+                  <p className="text-xs text-[#64748B] max-w-xs mx-auto leading-relaxed">
                     Bookmark phrases from any tab or the <strong>More phrases</strong> drawer, or
                     add your own custom phrase above.
                   </p>
                   <button
                     type="button"
                     onClick={openMorePhrasesDrawer}
-                    className="btn-glass inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold"
+                    className="lm-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-[#0284C7]" />
+                    <BookOpen className="w-3.5 h-3.5 text-[#087F8C]" />
                     <span>Browse More phrases</span>
                   </button>
                 </div>
@@ -620,16 +617,16 @@ export default function CommunicationHelperPage() {
                           handleUsePhraseInInput(phrase.sinhala_phrase);
                         }
                       }}
-                      className="glass-inset rounded-2xl p-3.5 sm:p-4 space-y-2.5 hover:border-[#06B6D4]/65 hover:bg-white/95 transition-all cursor-pointer min-w-0"
+                      className="rounded-xl border border-[#DCEEEE] bg-[#FAFDFD] p-3.5 sm:p-4 space-y-2 hover:border-[#45C6C8] hover:bg-white hover:-translate-y-0.5 hover:shadow-[0_10px_22px_-16px_rgba(8,127,140,0.34)] transition-all duration-200 cursor-pointer min-w-0"
                     >
                       <div className="flex items-start justify-between gap-2 min-w-0">
-                        <div className="min-w-0 flex-1 space-y-1">
+                        <div className="min-w-0 flex-1 space-y-0.5">
                           {phrase.category && (
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#CFFAFE] text-[#0E7490] border border-[#06B6D4]/30">
+                            <span className="block text-[11px] font-semibold text-[#087F8C]">
                               {phrase.category}
                             </span>
                           )}
-                          <p className="text-sm font-semibold text-[#082F49] leading-relaxed break-words">
+                          <p className="text-sm font-semibold text-[#172B3A] leading-[1.7] break-words font-sinhala">
                             {phrase.sinhala_phrase}
                           </p>
                         </div>
@@ -648,12 +645,12 @@ export default function CommunicationHelperPage() {
                             }
                             aria-label="Copy Sinhala phrase"
                             title="Copy Sinhala phrase"
-                            className="btn-glass p-1.5 rounded-lg"
+                            className="lm-btn-secondary p-1.5 rounded-lg"
                           >
                             {copiedKey === `saved-${phrase.id}` ? (
                               <Check className="w-3.5 h-3.5 text-emerald-600" />
                             ) : (
-                              <Copy className="w-3.5 h-3.5 text-[#0284C7]" />
+                              <Copy className="w-3.5 h-3.5 text-[#087F8C]" />
                             )}
                           </button>
                           <button
@@ -661,7 +658,7 @@ export default function CommunicationHelperPage() {
                             onClick={() => handleDeleteSavedPhrase(phrase.id)}
                             aria-label="Delete saved phrase"
                             title="Delete saved phrase"
-                            className="p-1.5 rounded-lg bg-white/80 border border-[#0EA5E9]/25 text-[#0E7490] hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 transition-colors"
+                            className="p-1.5 rounded-lg bg-white border border-[#DCEEEE] text-[#64748B] hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -670,20 +667,20 @@ export default function CommunicationHelperPage() {
 
                       {phrase.tamil_pronunciation && (
                         <div className="flex items-start gap-2 min-w-0">
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E] shrink-0 mt-0.5">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#E5F6F5] text-[#087F8C] shrink-0 mt-0.5">
                             SAY
                           </span>
-                          <span className="text-xs text-[#082F49] leading-relaxed break-words min-w-0">
+                          <span className="text-xs text-[#172B3A] leading-[1.7] break-words min-w-0 font-tamil">
                             {phrase.tamil_pronunciation}
                           </span>
                         </div>
                       )}
 
                       <div className="flex items-start gap-2 min-w-0">
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 shrink-0 mt-0.5">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0 mt-0.5">
                           MEANS
                         </span>
-                        <span className="text-xs text-[#082F49] leading-relaxed break-words min-w-0">
+                        <span className="text-xs text-[#172B3A] leading-[1.7] break-words min-w-0 font-tamil">
                           {phrase.tamil_meaning}
                         </span>
                       </div>
@@ -693,12 +690,12 @@ export default function CommunicationHelperPage() {
               )}
             </div>
           ) : loadingPhrases ? (
-            <div className="py-10 flex flex-col items-center text-[#0E7490]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#06B6D4] mb-2" />
+            <div className="py-10 flex flex-col items-center text-[#64748B]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#087F8C] mb-2" />
               <p className="text-xs">Loading {activeSituation} phrases...</p>
             </div>
           ) : phrases.length === 0 ? (
-            <p className="py-8 text-center text-xs text-[#0E7490]">
+            <p className="py-8 text-center text-xs text-[#64748B]">
               No phrases available for this situation yet.
             </p>
           ) : (
@@ -718,10 +715,10 @@ export default function CommunicationHelperPage() {
                         handleUsePhraseInInput(phrase.sinhala_phrase);
                       }
                     }}
-                    className="glass-inset rounded-2xl p-3.5 sm:p-4 space-y-2.5 hover:border-[#06B6D4]/65 hover:bg-white/95 transition-all cursor-pointer min-w-0"
+                    className="rounded-xl border border-[#DCEEEE] bg-[#FAFDFD] p-3.5 sm:p-4 space-y-2 hover:border-[#45C6C8] hover:bg-white hover:-translate-y-0.5 hover:shadow-[0_10px_22px_-16px_rgba(8,127,140,0.34)] transition-all duration-200 cursor-pointer min-w-0"
                   >
                     <div className="flex items-start justify-between gap-2 min-w-0">
-                      <p className="text-sm font-semibold text-[#082F49] leading-relaxed break-words min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#172B3A] leading-[1.7] break-words min-w-0 flex-1 font-sinhala">
                         {phrase.sinhala_phrase}
                       </p>
                       <div
@@ -740,14 +737,14 @@ export default function CommunicationHelperPage() {
                           title={isSaved ? 'Saved' : 'Save phrase'}
                           className={`p-1.5 rounded-lg border transition-colors ${
                             isSaved
-                              ? 'bg-[#CFFAFE] border-[#06B6D4] text-[#0369A1]'
-                              : 'btn-glass'
+                              ? 'bg-[#E8F6F6] border-[#087F8C] text-[#087F8C]'
+                              : 'lm-btn-secondary'
                           }`}
                         >
                           {isSaved ? (
                             <BookmarkCheck className="w-3.5 h-3.5" />
                           ) : (
-                            <Bookmark className="w-3.5 h-3.5 text-[#0284C7]" />
+                            <Bookmark className="w-3.5 h-3.5 text-[#087F8C]" />
                           )}
                         </button>
                         <button
@@ -757,12 +754,12 @@ export default function CommunicationHelperPage() {
                           }
                           aria-label="Copy Sinhala phrase"
                           title="Copy Sinhala phrase"
-                          className="btn-glass p-1.5 rounded-lg"
+                          className="lm-btn-secondary p-1.5 rounded-lg"
                         >
                           {copiedKey === copyId ? (
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
                           ) : (
-                            <Copy className="w-3.5 h-3.5 text-[#0284C7]" />
+                            <Copy className="w-3.5 h-3.5 text-[#087F8C]" />
                           )}
                         </button>
                       </div>
@@ -770,20 +767,20 @@ export default function CommunicationHelperPage() {
 
                     {phrase.tamil_pronunciation && (
                       <div className="flex items-start gap-2 min-w-0">
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E] shrink-0 mt-0.5">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#E5F6F5] text-[#087F8C] shrink-0 mt-0.5">
                           SAY
                         </span>
-                        <span className="text-xs text-[#082F49] leading-relaxed break-words min-w-0">
+                        <span className="text-xs text-[#172B3A] leading-[1.7] break-words min-w-0 font-tamil">
                           {phrase.tamil_pronunciation}
                         </span>
                       </div>
                     )}
 
                     <div className="flex items-start gap-2 min-w-0">
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 shrink-0 mt-0.5">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0 mt-0.5">
                         MEANS
                       </span>
-                      <span className="text-xs text-[#082F49] leading-relaxed break-words min-w-0">
+                      <span className="text-xs text-[#172B3A] leading-[1.7] break-words min-w-0 font-tamil">
                         {phrase.tamil_meaning}
                       </span>
                     </div>
@@ -795,165 +792,164 @@ export default function CommunicationHelperPage() {
         </div>
       </div>
 
-      {/* "More phrases" Slide-Over Drawer */}
       {drawerOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex justify-end bg-[#082F49]/35 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex justify-end bg-[#0E222E]/40 backdrop-blur-[2px] lm-fade-in"
             role="dialog"
             aria-modal="true"
             aria-label="More university phrases"
             onClick={() => setDrawerOpen(false)}
           >
-          <div
-            className="w-full max-w-lg h-full bg-gradient-to-b from-[#ECFEFF] via-[#F0FDFF] to-[#E0F2FE] border-l border-[#06B6D4]/35 shadow-2xl flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b border-[#0EA5E9]/20 bg-white/75 backdrop-blur-xl flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-base font-bold text-[#082F49] flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#0284C7] shrink-0" />
-                  <span>More University Phrases</span>
-                </h2>
-                <p className="text-xs text-[#0E7490] mt-0.5">
-                  Search, bookmark to Custom / Saved, or tap any card to translate
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Close drawer"
-                className="btn-glass p-2 rounded-xl shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="px-5 py-3.5 border-b border-[#0EA5E9]/15 space-y-3 bg-white/55">
-              <div className="relative">
-                <Search className="w-4 h-4 text-[#0284C7] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="search"
-                  value={drawerQuery}
-                  onChange={(e) => setDrawerQuery(e.target.value)}
-                  placeholder="Search Sinhala, Tamil meaning, or category..."
-                  aria-label="Search extra university phrases"
-                  className="glass-input pl-10 pr-4 py-2 text-xs sm:text-sm"
-                />
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {['All', ...SITUATIONS].map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setDrawerCategory(cat)}
-                    className={`px-3 py-1 rounded-full text-[11px] transition-all ${
-                      drawerCategory === cat ? 'pill-active' : 'pill-inactive'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-3">
-              {filteredDrawerPhrases.length === 0 ? (
-                <div className="glass-panel rounded-2xl p-8 text-center">
-                  <p className="text-sm font-semibold text-[#082F49]">No matching phrases</p>
-                  <p className="mt-1 text-xs text-[#0E7490]">
-                    Try another search keyword or switch category to All.
+            <div
+              className="w-full max-w-lg h-full bg-[#F2FAFA] border-l border-[#DCEEEE] shadow-2xl flex flex-col lm-drawer-right"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-[#DCEEEE] bg-white flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-[#172B3A] flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-[#087F8C] shrink-0" />
+                    <span>More University Phrases</span>
+                  </h2>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Search, bookmark to Custom / Saved, or tap any card to translate
                   </p>
                 </div>
-              ) : (
-                filteredDrawerPhrases.map((phrase) => {
-                  const isSaved = savedSinhalaSet.has(phrase.sinhala_phrase.trim());
-                  const copyId = `drawer-${phrase.id}`;
-                  return (
-                    <div
-                      key={phrase.id}
-                      onClick={() => handleUsePhraseInInput(phrase.sinhala_phrase)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleUsePhraseInInput(phrase.sinhala_phrase);
-                        }
-                      }}
-                      className="glass-panel rounded-2xl p-4 space-y-2.5 hover:border-[#06B6D4]/65 transition-all cursor-pointer min-w-0"
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="Close drawer"
+                  className="lm-btn-secondary p-2 rounded-xl shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="px-5 py-3.5 border-b border-[#DCEEEE] space-y-3 bg-white/80">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={drawerQuery}
+                    onChange={(e) => setDrawerQuery(e.target.value)}
+                    placeholder="Search Sinhala, Tamil meaning, or category..."
+                    aria-label="Search extra university phrases"
+                    className="lm-input pl-10 pr-4 py-2 text-xs sm:text-sm"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC]">
+                  {['All', ...SITUATIONS].map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setDrawerCategory(cat)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                        drawerCategory === cat ? 'lm-segment-active' : 'lm-segment-inactive'
+                      }`}
                     >
-                      <div className="flex items-start justify-between gap-2 min-w-0">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#CFFAFE] text-[#0E7490] border border-[#06B6D4]/30">
-                            {phrase.category}
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-3">
+                {filteredDrawerPhrases.length === 0 ? (
+                  <div className="lm-card rounded-2xl p-8 text-center">
+                    <p className="text-sm font-semibold text-[#172B3A]">No matching phrases</p>
+                    <p className="mt-1 text-xs text-[#64748B]">
+                      Try another search keyword or switch category to All.
+                    </p>
+                  </div>
+                ) : (
+                  filteredDrawerPhrases.map((phrase) => {
+                    const isSaved = savedSinhalaSet.has(phrase.sinhala_phrase.trim());
+                    const copyId = `drawer-${phrase.id}`;
+                    return (
+                      <div
+                        key={phrase.id}
+                        onClick={() => handleUsePhraseInInput(phrase.sinhala_phrase)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleUsePhraseInInput(phrase.sinhala_phrase);
+                          }
+                        }}
+                        className="lm-card-interactive rounded-2xl p-4 space-y-2 cursor-pointer min-w-0"
+                      >
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <span className="block text-[11px] font-semibold text-[#087F8C]">
+                              {phrase.category}
+                            </span>
+                            <p className="text-sm font-semibold text-[#172B3A] leading-[1.7] break-words font-sinhala">
+                              {phrase.sinhala_phrase}
+                            </p>
+                          </div>
+                          <div
+                            className="flex items-center gap-1.5 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSavePhrase(phrase)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                isSaved
+                                  ? 'bg-[#E8F6F6] border-[#087F8C] text-[#087F8C]'
+                                  : 'lm-btn-secondary'
+                              }`}
+                            >
+                              {isSaved ? (
+                                <BookmarkCheck className="w-3.5 h-3.5" />
+                              ) : (
+                                <Bookmark className="w-3.5 h-3.5 text-[#087F8C]" />
+                              )}
+                              <span>{isSaved ? 'Saved' : 'Save'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyText(phrase.sinhala_phrase, copyId, 'Copied!')
+                              }
+                              aria-label="Copy Sinhala phrase"
+                              title="Copy Sinhala phrase"
+                              className="lm-btn-secondary p-1.5 rounded-lg"
+                            >
+                              {copiedKey === copyId ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5 text-[#087F8C]" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2 min-w-0">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#E5F6F5] text-[#087F8C] shrink-0 mt-0.5">
+                            SAY
                           </span>
-                          <p className="text-sm font-semibold text-[#082F49] leading-relaxed break-words">
-                            {phrase.sinhala_phrase}
-                          </p>
+                          <span className="text-xs text-[#172B3A] leading-[1.7] break-words min-w-0 font-tamil">
+                            {phrase.tamil_pronunciation}
+                          </span>
                         </div>
-                        <div
-                          className="flex items-center gap-1.5 shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleToggleSavePhrase(phrase)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all ${
-                              isSaved
-                                ? 'bg-[#CFFAFE] border-[#06B6D4] text-[#0369A1]'
-                                : 'btn-glass'
-                            }`}
-                          >
-                            {isSaved ? (
-                              <BookmarkCheck className="w-3.5 h-3.5" />
-                            ) : (
-                              <Bookmark className="w-3.5 h-3.5 text-[#0284C7]" />
-                            )}
-                            <span>{isSaved ? 'Saved' : 'Save'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopyText(phrase.sinhala_phrase, copyId, 'Copied!')
-                            }
-                            aria-label="Copy Sinhala phrase"
-                            title="Copy Sinhala phrase"
-                            className="btn-glass p-1.5 rounded-lg"
-                          >
-                            {copiedKey === copyId ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5 text-[#0284C7]" />
-                            )}
-                          </button>
+
+                        <div className="flex items-start gap-2 min-w-0">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0 mt-0.5">
+                            MEANS
+                          </span>
+                          <span className="text-xs text-[#172B3A] leading-[1.7] break-words min-w-0 font-tamil">
+                            {phrase.tamil_meaning}
+                          </span>
                         </div>
                       </div>
-
-                      <div className="flex items-start gap-2 min-w-0">
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#CCFBF1] text-[#0F766E] shrink-0 mt-0.5">
-                          SAY
-                        </span>
-                        <span className="text-xs text-[#082F49] leading-relaxed break-words min-w-0">
-                          {phrase.tamil_pronunciation}
-                        </span>
-                      </div>
-
-                      <div className="flex items-start gap-2 min-w-0">
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 shrink-0 mt-0.5">
-                          MEANS
-                        </span>
-                        <span className="text-xs text-[#082F49] leading-relaxed break-words min-w-0">
-                          {phrase.tamil_meaning}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+                    );
+                  })
+                )}
+              </div>
             </div>
-          </div>
-        </div>,
+          </div>,
           document.body,
         )}
 

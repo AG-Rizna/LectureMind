@@ -241,32 +241,43 @@ export default function EvaluationPage() {
 
   return (
     <div>
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight heading-glow">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#087F8C]">
+            Academic Research
+          </p>
+          <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-[#172B3A]">
             Student Evaluation &amp; Baseline Study
           </h1>
-          <p className="mt-1 text-sm text-[#164E63]">
+          <p className="mt-1 text-sm text-[#64748B]">
             Rate summary quality, complete the System Usability Scale (SUS), and compare blinded
             outputs.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div
+          className="inline-flex items-center gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC] shrink-0 self-start sm:self-auto"
+          role="tablist"
+          aria-label="Evaluation views"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'submit'}
             onClick={() => setTab('submit')}
-            className={`px-4 py-1.5 rounded-full text-xs whitespace-nowrap transition-all ${
-              tab === 'submit' ? 'pill-active' : 'pill-inactive'
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              tab === 'submit' ? 'lm-segment-active' : 'lm-segment-inactive'
             }`}
           >
             Submit evaluation
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={tab === 'results'}
             onClick={() => setTab('results')}
-            className={`px-4 py-1.5 rounded-full text-xs whitespace-nowrap transition-all ${
-              tab === 'results' ? 'pill-active' : 'pill-inactive'
+            className={`px-4 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              tab === 'results' ? 'lm-segment-active' : 'lm-segment-inactive'
             }`}
           >
             Collected results
@@ -276,7 +287,7 @@ export default function EvaluationPage() {
 
       {error && (
         <div
-          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs sm:text-sm text-rose-700"
+          className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm text-rose-800"
           role="alert"
         >
           {error}
@@ -285,12 +296,12 @@ export default function EvaluationPage() {
 
       {tab === 'submit' ? (
         <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="glass-panel rounded-3xl p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="lm-card rounded-2xl p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#0E7490] mb-2">
+              <label className="block text-xs font-semibold text-[#172B3A] mb-2">
                 Evaluator role
               </label>
-              <div className="flex flex-wrap gap-2">
+              <div className="inline-flex flex-wrap gap-1 rounded-xl bg-[#EAF4F4] p-1 border border-[#D4ECEC]">
                 {(
                   [
                     { id: 'student', label: 'Student participant' },
@@ -301,8 +312,8 @@ export default function EvaluationPage() {
                     key={role.id}
                     type="button"
                     onClick={() => setEvaluatorType(role.id)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs transition-all ${
-                      evaluatorType === role.id ? 'pill-active' : 'pill-inactive'
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      evaluatorType === role.id ? 'lm-segment-active' : 'lm-segment-inactive'
                     }`}
                   >
                     {role.label}
@@ -314,7 +325,7 @@ export default function EvaluationPage() {
             <div>
               <label
                 htmlFor="eval-lecture"
-                className="block text-xs font-semibold text-[#0E7490] mb-2"
+                className="block text-xs font-semibold text-[#172B3A] mb-2"
               >
                 Evaluated lecture (optional)
               </label>
@@ -322,7 +333,7 @@ export default function EvaluationPage() {
                 id="eval-lecture"
                 value={lectureId}
                 onChange={(e) => setLectureId(e.target.value)}
-                className="glass-input px-3.5 py-2.5"
+                className="lm-input px-3.5 py-2.5"
               >
                 <option value="">General system evaluation</option>
                 {lectures.map((lec) => (
@@ -335,17 +346,17 @@ export default function EvaluationPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <div className="lg:col-span-6 glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
-              <h2 className="text-base font-bold text-[#082F49]">
+            <div className="lg:col-span-6 lm-card rounded-2xl p-5 sm:p-6 space-y-4">
+              <h2 className="text-base font-bold text-[#172B3A]">
                 1. Quality ratings (1 = Poor, 5 = Excellent)
               </h2>
               <div className="space-y-3">
                 {RATING_CRITERIA.map((crit) => (
                   <div
                     key={crit.key}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#0EA5E9]/15 last:border-0 last:pb-0"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#EAF3F3] last:border-0 last:pb-0"
                   >
-                    <span className="text-xs sm:text-sm text-[#082F49]">{crit.label}</span>
+                    <span className="text-xs sm:text-sm text-[#172B3A]">{crit.label}</span>
                     <div className="flex gap-1.5">
                       {[1, 2, 3, 4, 5].map((score) => (
                         <button
@@ -354,8 +365,10 @@ export default function EvaluationPage() {
                           onClick={() =>
                             setRatings((prev) => ({ ...prev, [crit.key]: score }))
                           }
-                          className={`w-8 h-8 rounded-lg text-xs font-semibold transition-all ${
-                            ratings[crit.key] === score ? 'pill-active' : 'pill-inactive'
+                          className={`w-9 h-9 rounded-lg text-xs font-semibold transition-colors tabular-nums border ${
+                            ratings[crit.key] === score
+                              ? 'bg-[#087F8C] text-white border-[#087F8C]'
+                              : 'bg-white text-[#64748B] border-[#DCEEEE] hover:border-[#087F8C] hover:text-[#172B3A]'
                           }`}
                         >
                           {score}
@@ -367,20 +380,20 @@ export default function EvaluationPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-6 glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="lg:col-span-6 lm-card rounded-2xl p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-[#082F49]">
+                <h2 className="text-base font-bold text-[#172B3A]">
                   2. Blinded baseline comparison (1–5)
                 </h2>
                 <button
                   type="button"
                   onClick={() => setRevealLabels((p) => !p)}
-                  className="text-xs font-semibold text-[#0284C7] hover:text-[#082F49] transition-colors"
+                  className="text-xs font-semibold text-[#087F8C] hover:text-[#172B3A] transition-colors"
                 >
                   {revealLabels ? 'Hide labels' : 'Reveal labels'}
                 </button>
               </div>
-              <p className="text-xs text-[#164E63] leading-relaxed">
+              <p className="text-xs text-[#64748B] leading-relaxed">
                 {revealLabels
                   ? 'Revealed mapping: (A) LectureMind structured summary + glossary, (B) Direct Google Translate, (C) Plain single-prompt AI summary.'
                   : 'Compare the three anonymized summary outputs side-by-side without knowing which system generated each version.'}
@@ -406,9 +419,9 @@ export default function EvaluationPage() {
                 ].map((item) => (
                   <div
                     key={item.key}
-                    className="flex items-center justify-between gap-2 p-3 rounded-xl glass-inset"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-[#FAFDFD] border border-[#E2F0F0]"
                   >
-                    <span className="text-xs sm:text-sm font-medium text-[#082F49]">
+                    <span className="text-xs sm:text-sm font-medium text-[#172B3A]">
                       {revealLabels ? item.revealed : item.blinded}
                     </span>
                     <div className="flex gap-1.5">
@@ -422,8 +435,10 @@ export default function EvaluationPage() {
                               [item.key]: score,
                             }))
                           }
-                          className={`w-7 h-7 rounded-lg text-xs font-semibold transition-all ${
-                            baselineScores[item.key] === score ? 'pill-active' : 'pill-inactive'
+                          className={`w-8 h-8 rounded-lg text-xs font-semibold transition-colors tabular-nums border ${
+                            baselineScores[item.key] === score
+                              ? 'bg-[#087F8C] text-white border-[#087F8C]'
+                              : 'bg-white text-[#64748B] border-[#DCEEEE] hover:border-[#087F8C] hover:text-[#172B3A]'
                           }`}
                         >
                           {score}
@@ -435,11 +450,11 @@ export default function EvaluationPage() {
               </div>
 
               {evaluatorType === 'bilingual_reviewer' && (
-                <div className="pt-2 grid grid-cols-2 gap-3">
+                <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label
                       htmlFor="coverage-pct"
-                      className="block text-xs font-semibold text-[#0E7490] mb-1"
+                      className="block text-xs font-semibold text-[#172B3A] mb-1"
                     >
                       Key-point coverage (%)
                     </label>
@@ -451,13 +466,13 @@ export default function EvaluationPage() {
                       value={keyPointCoverage}
                       onChange={(e) => setKeyPointCoverage(e.target.value)}
                       placeholder="e.g., 90"
-                      className="glass-input px-3 py-2"
+                      className="lm-input px-3 py-2"
                     />
                   </div>
                   <div>
                     <label
                       htmlFor="error-count"
-                      className="block text-xs font-semibold text-[#0E7490] mb-1"
+                      className="block text-xs font-semibold text-[#172B3A] mb-1"
                     >
                       Translation error count
                     </label>
@@ -468,7 +483,7 @@ export default function EvaluationPage() {
                       value={translationErrorCount}
                       onChange={(e) => setTranslationErrorCount(e.target.value)}
                       placeholder="e.g., 1"
-                      className="glass-input px-3 py-2"
+                      className="lm-input px-3 py-2"
                     />
                   </div>
                 </div>
@@ -476,12 +491,12 @@ export default function EvaluationPage() {
             </div>
           </div>
 
-          <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
+          <div className="lm-card rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[#082F49]">
+              <h2 className="text-base font-bold text-[#172B3A]">
                 3. System Usability Scale (SUS) — 1 (Strongly disagree) to 5 (Strongly agree)
               </h2>
-              <span className="px-3.5 py-1 rounded-full bg-[#CFFAFE] border border-[#06B6D4]/40 text-[#0369A1] text-xs font-bold">
+              <span className="text-xs font-bold text-[#087F8C] tabular-nums">
                 Preview SUS: {computeSusPreview()} / 100
               </span>
             </div>
@@ -490,10 +505,12 @@ export default function EvaluationPage() {
               {SUS_ITEMS.map((stmt, idx) => (
                 <div
                   key={idx}
-                  className="p-3.5 rounded-xl glass-inset flex flex-col justify-between gap-2.5"
+                  className="p-3.5 rounded-xl bg-[#FAFDFD] border border-[#E2F0F0] flex flex-col justify-between gap-2.5"
                 >
-                  <p className="text-xs text-[#082F49] leading-relaxed">
-                    <span className="font-semibold text-[#0284C7] mr-1">{idx + 1}.</span>
+                  <p className="text-xs text-[#172B3A] leading-relaxed">
+                    <span className="font-semibold text-[#087F8C] mr-1 tabular-nums">
+                      {idx + 1}.
+                    </span>
                     {stmt}
                   </p>
                   <div className="flex gap-1.5">
@@ -504,8 +521,10 @@ export default function EvaluationPage() {
                         onClick={() =>
                           setSusAnswers((prev) => prev.map((old, i) => (i === idx ? val : old)))
                         }
-                        className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                          susAnswers[idx] === val ? 'pill-active' : 'pill-inactive'
+                        className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors tabular-nums border ${
+                          susAnswers[idx] === val
+                            ? 'bg-[#087F8C] text-white border-[#087F8C]'
+                            : 'bg-white text-[#64748B] border-[#DCEEEE] hover:border-[#087F8C] hover:text-[#172B3A]'
                         }`}
                       >
                         {val}
@@ -519,7 +538,7 @@ export default function EvaluationPage() {
             <div>
               <label
                 htmlFor="eval-comments"
-                className="block text-xs font-semibold text-[#0E7490] mb-1.5"
+                className="block text-xs font-semibold text-[#172B3A] mb-1.5"
               >
                 Qualitative feedback / limitations observed
               </label>
@@ -529,14 +548,14 @@ export default function EvaluationPage() {
                 value={comments}
                 onChange={(e) => setComments(e.target.value)}
                 placeholder="Note any translation inaccuracies, missing technical terms, or usability comments..."
-                className="glass-input px-3.5 py-2.5"
+                className="lm-input px-3.5 py-2.5"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl btn-aqua disabled:opacity-60 text-sm"
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl lm-btn-primary disabled:opacity-60 text-sm min-h-[44px]"
             >
               {submitting ? 'Submitting...' : 'Submit evaluation response'}
             </button>
@@ -545,82 +564,90 @@ export default function EvaluationPage() {
       ) : (
         <div className="space-y-5">
           {loadingStats ? (
-            <div className="py-16 flex flex-col items-center text-[#0E7490]">
-              <Loader2 className="w-6 h-6 animate-spin text-[#06B6D4] mb-2" />
+            <div className="py-16 flex flex-col items-center text-[#64748B]">
+              <Loader2 className="w-6 h-6 animate-spin text-[#087F8C] mb-2" />
               <p className="text-sm">Loading collected evaluation metrics...</p>
             </div>
           ) : !summaryStats || summaryStats.total_responses === 0 ? (
-            <div className="glass-panel rounded-3xl p-10 text-center">
-              <BarChart3 className="w-8 h-8 text-[#0284C7] mx-auto mb-2.5" />
-              <h2 className="text-base font-bold text-[#082F49]">
+            <div className="lm-card rounded-2xl p-10 text-center">
+              <BarChart3 className="w-8 h-8 text-[#087F8C] mx-auto mb-2.5" />
+              <h2 className="text-base font-bold text-[#172B3A]">
                 No evaluation responses collected yet
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-[#164E63]">
+              <p className="mt-1 text-xs sm:text-sm text-[#64748B]">
                 Submitted student ratings, SUS scores, and baseline comparisons appear here once
                 recorded.
               </p>
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="glass-panel-hover rounded-2xl p-4">
-                  <p className="text-xs text-[#0E7490]">Total responses</p>
-                  <p className="mt-1.5 text-2xl font-bold text-[#082F49]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="lm-card rounded-2xl p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+                    Total responses
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-[#172B3A] tabular-nums">
                     {summaryStats.total_responses}
                   </p>
                   {summaryStats.evaluator_breakdown && (
-                    <p className="mt-1 text-[11px] text-[#0E7490]/80">
+                    <p className="mt-1 text-xs text-[#64748B] tabular-nums">
                       {summaryStats.evaluator_breakdown.student || 0} student ·{' '}
                       {summaryStats.evaluator_breakdown.bilingual_reviewer || 0} reviewer
                     </p>
                   )}
                 </div>
-                <div className="glass-panel-hover rounded-2xl p-4">
-                  <p className="text-xs text-[#0E7490]">Mean SUS score</p>
-                  <p className="mt-1.5 text-2xl font-bold text-[#0284C7]">
+                <div className="lm-card rounded-2xl p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+                    Mean SUS score
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-[#087F8C] tabular-nums">
                     {summaryStats.average_sus_score?.toFixed(1) ?? '—'}
-                    <span className="text-xs font-medium text-[#0E7490]"> / 100</span>
+                    <span className="text-xs font-medium text-[#64748B]"> / 100</span>
                   </p>
                   {summaryStats.average_sus_score != null && (
-                    <p className="mt-1 text-[11px] font-semibold text-emerald-700">
+                    <p className="mt-1 text-xs font-semibold text-emerald-700">
                       {getSusGrade(summaryStats.average_sus_score)}
                     </p>
                   )}
                 </div>
-                <div className="glass-panel-hover rounded-2xl p-4">
-                  <p className="text-xs text-[#0E7490]">Avg. summary accuracy</p>
-                  <p className="mt-1.5 text-2xl font-bold text-emerald-700">
+                <div className="lm-card rounded-2xl p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+                    Avg. accuracy
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-[#172B3A] tabular-nums">
                     {summaryStats.averages?.accuracy_rating?.toFixed(2) ?? '—'} / 5
                   </p>
                 </div>
-                <div className="glass-panel-hover rounded-2xl p-4">
-                  <p className="text-xs text-[#0E7490]">Avg. translation quality</p>
-                  <p className="mt-1.5 text-2xl font-bold text-[#082F49]">
+                <div className="lm-card rounded-2xl p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">
+                    Avg. translation
+                  </p>
+                  <p className="mt-2 text-2xl font-bold text-[#172B3A] tabular-nums">
                     {summaryStats.averages?.translation_quality_rating?.toFixed(2) ?? '—'} / 5
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <div className="lg:col-span-7 glass-panel rounded-3xl p-5 sm:p-6 space-y-3.5">
-                  <h2 className="text-base font-bold text-[#082F49]">
+                <div className="lg:col-span-7 lm-card rounded-2xl p-5 sm:p-6 space-y-3.5">
+                  <h2 className="text-base font-bold text-[#172B3A]">
                     Quality ratings breakdown (1–5)
                   </h2>
-                  <div className="space-y-3">
+                  <div className="space-y-3.5">
                     {RATING_CRITERIA.map((crit) => {
                       const val = summaryStats.averages?.[crit.key] ?? 0;
                       const pct = Math.min(100, Math.max(0, (val / 5) * 100));
                       return (
                         <div key={crit.key}>
-                          <div className="flex items-center justify-between text-xs mb-1">
-                            <span className="font-medium text-[#082F49]">{crit.label}</span>
-                            <span className="font-semibold text-[#0284C7]">
+                          <div className="flex items-center justify-between text-xs mb-1.5">
+                            <span className="font-medium text-[#172B3A]">{crit.label}</span>
+                            <span className="font-semibold text-[#087F8C] tabular-nums">
                               {val ? `${val.toFixed(2)} / 5` : '—'}
                             </span>
                           </div>
-                          <div className="h-2 rounded-full bg-[#CFFAFE] border border-[#06B6D4]/25 overflow-hidden">
+                          <div className="h-2 rounded-full bg-[#EAF4F4] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#06B6D4] to-[#0284C7] transition-all"
+                              className="h-full rounded-full bg-[#087F8C] transition-all"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -631,26 +658,26 @@ export default function EvaluationPage() {
                 </div>
 
                 <div className="lg:col-span-5 space-y-4">
-                  <div className="glass-panel rounded-3xl p-5 sm:p-6 space-y-3.5">
-                    <h2 className="text-base font-bold text-[#082F49]">
+                  <div className="lm-card rounded-2xl p-5 sm:p-6 space-y-3.5">
+                    <h2 className="text-base font-bold text-[#172B3A]">
                       Blinded baseline comparison (1–5)
                     </h2>
                     {Object.keys(summaryStats.baseline_averages || {}).length === 0 ? (
-                      <p className="text-xs text-[#0E7490]">No baseline ratings submitted yet.</p>
+                      <p className="text-xs text-[#64748B]">No baseline ratings submitted yet.</p>
                     ) : (
-                      <div className="space-y-3">
+                      <div className="space-y-3.5">
                         {[
                           {
                             key: 'lecturemind',
                             label: 'A: LectureMind Structured + Glossary',
-                            barClass: 'bg-gradient-to-r from-[#06B6D4] to-[#0284C7]',
-                            textClass: 'text-[#0284C7]',
+                            barClass: 'bg-[#087F8C]',
+                            textClass: 'text-[#087F8C]',
                           },
                           {
                             key: 'plain_ai',
                             label: 'C: Plain Single-Prompt AI',
-                            barClass: 'bg-teal-500',
-                            textClass: 'text-teal-700',
+                            barClass: 'bg-[#45C6C8]',
+                            textClass: 'text-[#0E7490]',
                           },
                           {
                             key: 'google_translate',
@@ -664,13 +691,13 @@ export default function EvaluationPage() {
                           const pct = Math.min(100, Math.max(0, (val / 5) * 100));
                           return (
                             <div key={item.key}>
-                              <div className="flex items-center justify-between text-xs mb-1">
-                                <span className="font-medium text-[#082F49]">{item.label}</span>
-                                <span className={`font-semibold ${item.textClass}`}>
+                              <div className="flex items-center justify-between text-xs mb-1.5">
+                                <span className="font-medium text-[#172B3A]">{item.label}</span>
+                                <span className={`font-semibold tabular-nums ${item.textClass}`}>
                                   {val.toFixed(2)} / 5
                                 </span>
                               </div>
-                              <div className="h-2 rounded-full bg-[#CFFAFE] border border-[#06B6D4]/25 overflow-hidden">
+                              <div className="h-2 rounded-full bg-[#EAF4F4] overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${item.barClass}`}
                                   style={{ width: `${pct}%` }}
@@ -686,22 +713,22 @@ export default function EvaluationPage() {
                   {summaryStats.reviewer_metrics &&
                     (summaryStats.reviewer_metrics.coverage_samples > 0 ||
                       summaryStats.reviewer_metrics.error_samples > 0) && (
-                      <div className="glass-panel rounded-3xl p-5 space-y-2.5">
-                        <h2 className="text-base font-bold text-[#082F49]">
+                      <div className="lm-card rounded-2xl p-5 space-y-2.5">
+                        <h2 className="text-base font-bold text-[#172B3A]">
                           Bilingual reviewer accuracy checks
                         </h2>
                         <div className="grid grid-cols-2 gap-3 pt-1">
-                          <div className="glass-inset rounded-xl p-3">
-                            <p className="text-[11px] text-[#0E7490]">Avg. key-point coverage</p>
-                            <p className="mt-1 text-lg font-bold text-emerald-700">
+                          <div className="bg-[#FAFDFD] border border-[#E2F0F0] rounded-xl p-3">
+                            <p className="text-[11px] text-[#64748B]">Avg. key-point coverage</p>
+                            <p className="mt-1 text-lg font-bold text-[#087F8C] tabular-nums">
                               {summaryStats.reviewer_metrics.average_key_point_coverage_pct != null
                                 ? `${summaryStats.reviewer_metrics.average_key_point_coverage_pct.toFixed(1)}%`
                                 : '—'}
                             </p>
                           </div>
-                          <div className="glass-inset rounded-xl p-3">
-                            <p className="text-[11px] text-[#0E7490]">Avg. translation errors</p>
-                            <p className="mt-1 text-lg font-bold text-[#082F49]">
+                          <div className="bg-[#FAFDFD] border border-[#E2F0F0] rounded-xl p-3">
+                            <p className="text-[11px] text-[#64748B]">Avg. translation errors</p>
+                            <p className="mt-1 text-lg font-bold text-[#172B3A] tabular-nums">
                               {summaryStats.reviewer_metrics.average_translation_error_count != null
                                 ? summaryStats.reviewer_metrics.average_translation_error_count.toFixed(
                                     2,
@@ -715,10 +742,10 @@ export default function EvaluationPage() {
                 </div>
               </div>
 
-              <div className="glass-panel rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="lm-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-bold text-[#082F49]">Export research dataset</h2>
-                  <p className="text-xs text-[#0E7490] mt-0.5">
+                  <h2 className="text-base font-bold text-[#172B3A]">Export research dataset</h2>
+                  <p className="text-xs text-[#64748B] mt-0.5">
                     Download recorded evaluations for academic reporting or spreadsheet analysis.
                   </p>
                 </div>
@@ -726,15 +753,15 @@ export default function EvaluationPage() {
                   <button
                     type="button"
                     onClick={() => handleExport('csv')}
-                    className="btn-glass inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold"
+                    className="lm-btn-secondary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold min-h-[40px]"
                   >
-                    <Download className="w-3.5 h-3.5 text-[#0284C7]" />
+                    <Download className="w-3.5 h-3.5 text-[#087F8C]" />
                     <span>Export CSV</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleExport('json')}
-                    className="btn-aqua inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs"
+                    className="lm-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs min-h-[40px]"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Export JSON</span>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BookOpen,
   ChevronDown,
@@ -7,18 +7,43 @@ import {
   FilePlus2,
   LayoutDashboard,
   LogOut,
+  Menu,
   MessageSquareText,
-  Sparkles,
-  User,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import BrandMark from '../components/BrandMark';
+
+const NAV_ITEMS = [
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/new-summary', label: 'New Summary', icon: FilePlus2, end: false },
+  { to: '/library', label: 'Revision Library', icon: BookOpen, end: false },
+  { to: '/helper', label: 'Sinhala Helper', icon: MessageSquareText, end: false },
+  { to: '/evaluation', label: 'Evaluation Study', icon: ClipboardCheck, end: false },
+] as const;
+
+function getPageTitle(pathname: string): string {
+  if (pathname === '/') return 'Dashboard';
+  if (pathname.startsWith('/new-summary')) return 'New Summary';
+  if (pathname.startsWith('/summary/')) return 'Summary Details';
+  if (pathname.startsWith('/library')) return 'Revision Library';
+  if (pathname.startsWith('/helper')) return 'Sinhala Helper';
+  if (pathname.startsWith('/evaluation')) return 'Evaluation Study';
+  return 'LectureMind';
+}
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [loggingOut, setLoggingOut] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -26,254 +51,251 @@ export default function AppLayout() {
         setProfileOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileOpen(false);
+        setDrawerOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const handleLogout = async () => {
     setLoggingOut(true);
     setProfileOpen(false);
+    setDrawerOpen(false);
     await logout();
     navigate('/login', { replace: true, state: null });
   };
 
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs lg:text-[13px] font-medium border transition-all duration-200 whitespace-nowrap ${
-      isActive
-        ? 'bg-gradient-to-r from-[#06B6D4] to-[#0EA5E9] text-white border-[#0284C7] shadow-[0_4px_16px_rgba(6,182,212,0.32)]'
-        : 'text-[#0E7490] border-transparent hover:text-[#082F49] hover:bg-white/70 hover:border-[#0EA5E9]/30'
-    }`;
-
-  const mobileTabClass = ({ isActive }: { isActive: boolean }) =>
-    `flex flex-col items-center gap-1 text-[10px] font-medium transition-all ${
-      isActive ? 'text-[#0284C7]' : 'text-[#0E7490]/80'
-    }`;
-
-  const displayName = user?.full_name || user?.registration_no || user?.email || '';
-  const userInitial = displayName ? displayName.charAt(0).toUpperCase() : '';
+  const displayName = user?.full_name || user?.registration_no || user?.email || 'Student';
+  const userInitial = displayName.charAt(0).toUpperCase();
+  const pageTitle = getPageTitle(location.pathname);
   const quotaLabel =
     user && user.daily_limit > 0 && typeof user.daily_remaining === 'number'
-      ? `${user.daily_remaining}/${user.daily_limit} left`
+      ? `${user.daily_remaining} / ${user.daily_limit} remaining`
       : 'Unlimited';
 
-  return (
-    <div className="min-h-screen aqua-canvas text-[#082F49] relative overflow-x-hidden flex flex-col">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
-        <div className="absolute -top-28 -left-24 w-[420px] h-[420px] rounded-full bg-[#22D3EE]/25 blur-[120px]" />
-        <div className="absolute top-1/3 -right-32 w-[460px] h-[460px] rounded-full bg-[#38BDF8]/25 blur-[130px]" />
-        <div className="absolute -bottom-36 left-1/3 w-[520px] h-[380px] rounded-full bg-[#67E8F9]/25 blur-[130px]" />
+  const sidebarLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 whitespace-nowrap ${
+      isActive
+        ? 'bg-gradient-to-r from-[#DCF4F4] to-[#EFFAFA] text-[#066B76] font-semibold shadow-[inset_0_0_0_1px_rgba(69,198,200,0.45)]'
+        : 'text-[#475569] hover:text-[#087F8C] hover:bg-[#F2FAFA]'
+    }`;
+
+  const renderSidebarContent = (showClose = false) => (
+    <div className="flex flex-col h-full bg-white">
+      <div className="h-16 px-5 flex items-center justify-between border-b border-[#E2F0F1] shrink-0">
+        <Link to="/" className="flex items-center gap-2.5 shrink-0">
+          <BrandMark size="md" />
+          <div className="leading-tight">
+            <span className="font-display font-bold text-[17px] tracking-tight text-[#172B3A] block">
+              Lecture<span className="text-[#087F8C]">Mind</span>
+            </span>
+          </div>
+        </Link>
+        {showClose && (
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(false)}
+            aria-label="Close navigation menu"
+            className="p-2 rounded-lg text-[#64748B] hover:text-[#172B3A] hover:bg-[#F2FAFA]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
-      <header className="sticky top-0 z-30 backdrop-blur-xl bg-white/70 border-b border-[#0EA5E9]/20 shadow-[0_4px_24px_rgba(14,116,144,0.08)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#06B6D4] via-[#0EA5E9] to-[#0284C7] text-white font-extrabold text-sm flex items-center justify-center shadow-[0_4px_18px_rgba(6,182,212,0.4)] group-hover:shadow-[0_6px_24px_rgba(14,165,233,0.55)] transition-all">
-              <Sparkles className="w-4 h-4 stroke-[2.3]" />
-            </div>
-            <div className="leading-tight">
-              <span className="font-display font-bold text-base tracking-tight text-[#082F49] block">
-                Lecture<span className="text-[#0284C7]">Mind</span>
-              </span>
-              <span className="hidden sm:block text-[10px] tracking-wider uppercase text-[#0E7490]/80">
-                AI Study Studio
-              </span>
-            </div>
-          </Link>
+      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Primary navigation">
+        {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end} className={sidebarLinkClass}>
+            {({ isActive }) => (
+              <>
+                <Icon
+                  className={`w-[18px] h-[18px] shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                    isActive ? 'text-[#087F8C]' : 'text-[#64748B] group-hover:text-[#087F8C]'
+                  }`}
+                />
+                <span>{label}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
 
-          <nav className="hidden md:flex items-center gap-1 lg:gap-1.5" aria-label="Primary navigation">
-            <NavLink to="/" end className={navLinkClass}>
-              <LayoutDashboard className="w-4 h-4 shrink-0" />
-              <span>Dashboard</span>
-            </NavLink>
-            <NavLink to="/new-summary" className={navLinkClass}>
-              <FilePlus2 className="w-4 h-4 shrink-0" />
-              <span>New Summary</span>
-            </NavLink>
-            <NavLink to="/library" className={navLinkClass}>
-              <BookOpen className="w-4 h-4 shrink-0" />
-              <span>Revision Library</span>
-            </NavLink>
-            <NavLink to="/helper" className={navLinkClass}>
-              <MessageSquareText className="w-4 h-4 shrink-0" />
-              <span>Sinhala Helper</span>
-            </NavLink>
-          </nav>
+      <div className="p-4 border-t border-[#E2F0F1] space-y-3 shrink-0">
+        <div className="px-3.5 py-2.5 rounded-xl bg-gradient-to-br from-[#EFF9F9] to-[#F7FCFC] border border-[#CFE8E9]">
+          <p className="text-[11px] font-medium text-[#64748B]">Daily AI quota</p>
+          <p className="mt-0.5 text-sm font-semibold text-[#066B76] tabular-nums">{quotaLabel}</p>
+        </div>
 
-          <div className="relative flex items-center gap-2" ref={profileRef}>
-            <NavLink
-              to="/evaluation"
-              className={({ isActive }) =>
-                `hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
-                  isActive
-                    ? 'bg-[#06B6D4]/15 text-[#0369A1] border-[#06B6D4]/50'
-                    : 'text-[#0E7490] border-[#0EA5E9]/25 hover:text-[#082F49] hover:border-[#06B6D4]/55 bg-white/60'
-                }`
-              }
-            >
-              <ClipboardCheck className="w-3.5 h-3.5" />
-              <span>Evaluation</span>
-            </NavLink>
+        <div className="flex items-center gap-2.5 px-1">
+          <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#066B76] to-[#0E9AA7] text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-[0_3px_10px_-3px_rgba(8,127,140,0.45)]">
+            {userInitial}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-[#172B3A] truncate">{displayName}</p>
+            <p className="text-[11px] text-[#64748B] truncate">
+              {user?.registration_no || user?.email || ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            aria-label="Log out"
+            title="Log out"
+            className="p-1.5 rounded-lg text-[#64748B] hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
+  return (
+    <div className="min-h-screen aqua-canvas text-[#172B3A] flex">
+      {/* Desktop fixed left sidebar */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-[248px] lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 border-r border-[#D5E9EA] bg-white">
+        {renderSidebarContent(false)}
+      </aside>
+
+      {/* Mobile / tablet slide-over drawer */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <button
+            type="button"
+            aria-label="Close navigation overlay"
+            onClick={() => setDrawerOpen(false)}
+            className="fixed inset-0 bg-[#0E222E]/40 backdrop-blur-[2px] lm-fade-in"
+          />
+          <aside className="relative z-10 w-[272px] max-w-[82vw] h-full border-r border-[#D5E9EA] shadow-2xl lm-drawer-in">
+            {renderSidebarContent(true)}
+          </aside>
+        </div>
+      )}
+
+      {/* Main workspace column */}
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-[248px]">
+        <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/95 backdrop-blur-sm border-b border-[#D8EAEB] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => setProfileOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1.5 rounded-xl border transition-all ${
-                profileOpen
-                  ? 'bg-white border-[#06B6D4] shadow-[0_4px_16px_rgba(6,182,212,0.22)]'
-                  : 'bg-white/70 border-[#0EA5E9]/25 hover:border-[#06B6D4]/55 hover:bg-white'
-              }`}
-              aria-expanded={profileOpen}
-              aria-label="Open profile menu"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-[#172B3A] hover:bg-[#F2FAFA] shrink-0"
             >
-              <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#06B6D4] to-[#0284C7] text-white text-xs font-bold flex items-center justify-center">
-                {userInitial}
-              </span>
-              <span className="hidden sm:block text-xs font-semibold text-[#082F49] max-w-[130px] truncate">
-                {displayName}
-              </span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 text-[#0E7490] transition-transform ${
-                  profileOpen ? 'rotate-180' : ''
-                }`}
-              />
+              <Menu className="w-5 h-5" />
             </button>
-
-            {profileOpen && (
-              <div className="absolute right-0 top-12 w-64 glass-panel rounded-2xl p-4 space-y-3 z-50 border border-[#0EA5E9]/35">
-                <div className="flex items-center gap-3 pb-3 border-b border-[#0EA5E9]/15">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#06B6D4] to-[#0284C7] text-white font-bold text-sm flex items-center justify-center shrink-0">
-                    {userInitial}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#082F49] truncate">
-                      {displayName}
-                    </p>
-                    {user?.registration_no && (
-                      <p className="text-xs font-medium text-[#0E7490] truncate">
-                        {user.registration_no}
-                      </p>
-                    )}
-                    {user?.email && (
-                      <p className="text-[11px] text-[#0E7490]/85 truncate">{user.email}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between text-xs glass-inset rounded-xl px-3 py-2">
-                  <span className="text-[#0E7490]">Daily AI quota</span>
-                  <span className="font-semibold text-[#0284C7]">{quotaLabel}</span>
-                </div>
-
-                <div className="space-y-1">
-                  <Link
-                    to="/evaluation"
-                    onClick={() => setProfileOpen(false)}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#082F49] hover:bg-[#CFFAFE]/70 transition-colors"
-                  >
-                    <ClipboardCheck className="w-4 h-4 text-[#0284C7]" />
-                    <span>Student Evaluation Study</span>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    disabled={loggingOut}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>{loggingOut ? 'Logging out...' : 'Log out'}</span>
-                  </button>
-                </div>
-              </div>
-            )}
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="hidden sm:inline text-[#64748B]">LectureMind</span>
+              <span className="hidden sm:inline text-[#CBD5E1]" aria-hidden="true">
+                /
+              </span>
+              <span className="font-semibold text-[#172B3A] truncate">{pageTitle}</span>
+            </div>
           </div>
-        </div>
-      </header>
 
-      <main className="relative flex-1 w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8 pb-24 md:pb-10">
-        <div className="max-w-7xl mx-auto">
-          <Outlet key={user?.id} />
-        </div>
-      </main>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {!location.pathname.startsWith('/new-summary') && (
+              <Link
+                to="/new-summary"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg lm-btn-primary text-xs whitespace-nowrap shrink-0"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" />
+                <span>New summary</span>
+              </Link>
+            )}
 
-      <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 backdrop-blur-xl bg-white/85 border-t border-[#0EA5E9]/25 px-3 py-2 flex items-center justify-around shadow-[0_-4px_20px_rgba(14,116,144,0.08)]"
-        aria-label="Mobile navigation"
-      >
-        <NavLink to="/" end className={mobileTabClass}>
-          {({ isActive }) => (
-            <>
-              <span
-                className={`w-8 h-7 rounded-lg flex items-center justify-center transition-all ${
-                  isActive
-                    ? 'bg-gradient-to-r from-[#06B6D4] to-[#0EA5E9] text-white shadow-sm'
-                    : 'text-[#0E7490]'
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => setProfileOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1.5 rounded-lg border transition-colors ${
+                  profileOpen
+                    ? 'bg-[#F2FAFA] border-[#45C6C8]'
+                    : 'bg-white border-[#D8EAEB] hover:border-[#45C6C8]'
                 }`}
+                aria-expanded={profileOpen}
+                aria-label="Open profile menu"
               >
-                <LayoutDashboard className="w-4 h-4" />
-              </span>
-              <span>Home</span>
-            </>
-          )}
-        </NavLink>
-        <NavLink to="/new-summary" className={mobileTabClass}>
-          {({ isActive }) => (
-            <>
-              <span
-                className={`w-8 h-7 rounded-lg flex items-center justify-center transition-all ${
-                  isActive
-                    ? 'bg-gradient-to-r from-[#06B6D4] to-[#0EA5E9] text-white shadow-sm'
-                    : 'text-[#0E7490]'
-                }`}
-              >
-                <FilePlus2 className="w-4 h-4" />
-              </span>
-              <span>New</span>
-            </>
-          )}
-        </NavLink>
-        <NavLink to="/library" className={mobileTabClass}>
-          {({ isActive }) => (
-            <>
-              <span
-                className={`w-8 h-7 rounded-lg flex items-center justify-center transition-all ${
-                  isActive
-                    ? 'bg-gradient-to-r from-[#06B6D4] to-[#0EA5E9] text-white shadow-sm'
-                    : 'text-[#0E7490]'
-                }`}
-              >
-                <BookOpen className="w-4 h-4" />
-              </span>
-              <span>Library</span>
-            </>
-          )}
-        </NavLink>
-        <NavLink to="/helper" className={mobileTabClass}>
-          {({ isActive }) => (
-            <>
-              <span
-                className={`w-8 h-7 rounded-lg flex items-center justify-center transition-all ${
-                  isActive
-                    ? 'bg-gradient-to-r from-[#06B6D4] to-[#0EA5E9] text-white shadow-sm'
-                    : 'text-[#0E7490]'
-                }`}
-              >
-                <MessageSquareText className="w-4 h-4" />
-              </span>
-              <span>Helper</span>
-            </>
-          )}
-        </NavLink>
-        <button
-          type="button"
-          onClick={() => setProfileOpen((prev) => !prev)}
-          className="flex flex-col items-center gap-1 text-[10px] font-medium text-[#0E7490]"
-        >
-          <span className="w-8 h-7 rounded-lg flex items-center justify-center">
-            <User className="w-4 h-4" />
-          </span>
-          <span>Profile</span>
-        </button>
-      </nav>
+                <span className="w-7 h-7 rounded-md bg-gradient-to-br from-[#066B76] to-[#0E9AA7] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  {userInitial}
+                </span>
+                <span className="hidden sm:block text-xs font-semibold text-[#172B3A] max-w-[140px] truncate">
+                  {displayName}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-[#64748B] transition-transform duration-200 ${
+                    profileOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {profileOpen && (
+                <div className="absolute right-0 top-12 w-64 bg-white rounded-xl p-4 space-y-3 z-50 border border-[#D5E9EA] shadow-[0_16px_36px_-12px_rgba(8,127,140,0.24)] lm-pop-in">
+                  <div className="flex items-center gap-3 pb-3 border-b border-[#E2F0F1]">
+                    <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-[#066B76] to-[#0E9AA7] text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
+                      {userInitial}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#172B3A] truncate">{displayName}</p>
+                      {user?.registration_no && (
+                        <p className="text-xs font-medium text-[#087F8C] truncate">
+                          {user.registration_no}
+                        </p>
+                      )}
+                      {user?.email && (
+                        <p className="text-[11px] text-[#64748B] truncate">{user.email}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs bg-[#F7FCFC] border border-[#E2F0F1] rounded-lg px-3 py-2">
+                    <span className="text-[#64748B]">Daily AI quota</span>
+                    <span className="font-semibold text-[#172B3A] tabular-nums">{quotaLabel}</span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Link
+                      to="/evaluation"
+                      onClick={() => setProfileOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#172B3A] hover:bg-[#F2FAFA] transition-colors"
+                    >
+                      <ClipboardCheck className="w-4 h-4 text-[#087F8C]" />
+                      <span>Evaluation Study</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      disabled={loggingOut}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>{loggingOut ? 'Logging out...' : 'Log out'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div
+            key={`${user?.id ?? 'anon'}-${location.pathname}`}
+            className="max-w-[1200px] mx-auto lm-page-enter"
+          >
+            <Outlet key={user?.id} />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
