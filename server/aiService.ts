@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { filterGlossaryItems } from './glossaryKb.ts';
+import { normalizeSummaryMarkdown } from '../src/utils/summaryFormat.ts';
 import {
   chunkText,
   demoGenerateJson,
@@ -388,11 +389,13 @@ export async function generateStructuredSummary(params: {
     summaryLength === 'short'
       ? 'MODE: SHORT SUMMARY (5 Important Points).\n' +
         "- In 'summary_text': Start with a brief '## Main Topic' (localized in the target language) " +
-        "followed by EXACTLY 5 concise, numbered important points ('1. ' through '5. ').\n" +
+        "on its own line, followed by a blank line and EXACTLY 5 concise, numbered important points ('1. ' through '5. '), each on its OWN line.\n" +
+        '- CRITICAL FORMATTING: Use real newline characters (\\n) between the heading and every point. Never put headings and points on one line.\n' +
         "- In 'key_points': Return EXACTLY 5 concise, high-impact exam revision points spanning the lecture."
       : 'MODE: DETAILED SUMMARY (Concise Topic-Wise Explanation).\n' +
-        "- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings and concise bullet points ('- ') " +
+        "- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings (each on its OWN line followed by a blank line) and concise bullet points ('- ', each starting on its OWN new line) " +
         'covering core definitions, key comparisons, formulas, and examples (keep each bullet crisp and exam-focused — no filler paragraphs).\n' +
+        "- CRITICAL FORMATTING: Use real newline characters (\\n) before every '## ' heading and before every '- ' bullet point. Never combine multiple headings or bullets on the same line (even when summarizing continuous audio transcripts).\n" +
         "- In 'key_points': Return 6 to 10 crisp, high-yield exam revision points across every topic.";
 
   const glossaryInstruction = includeGlossary
@@ -455,6 +458,7 @@ export async function generateStructuredSummary(params: {
   }
 
   const cleanedData: Record<string, unknown> = { ...finalRes.data };
+  cleanedData.summary_text = normalizeSummaryMarkdown(String(cleanedData.summary_text || ''));
   let rawPoints = Array.isArray(cleanedData.key_points)
     ? cleanedData.key_points.map((p) => String(p).trim()).filter(Boolean)
     : [];
@@ -508,7 +512,7 @@ export async function translateSummaryToLanguage(params: {
     "You are LectureMind's multilingual academic translator. Translate the provided structured lecture summary " +
     `and EVERY exam revision key point accurately into ${targetLanguage}.\n` +
     `1. ${langGuidance}\n` +
-    "2. Preserve the EXACT Markdown structure ('## ' headings, numbered lists, bullet lists, bold terms, formulas) of 'summary_text'.\n" +
+    "2. Preserve the EXACT Markdown structure with real newlines (\\n): every '## ' heading on its own line, every numbered or '- ' bullet point on its own line, plus bold terms and formulas.\n" +
     "3. Translate EVERY item in 'key_points' into the same target language — keep the exact same number of points.\n" +
     '4. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).';
 
@@ -597,7 +601,7 @@ export async function translateSummaryToLanguage(params: {
   return {
     ...result,
     data: {
-      summary_text: outText,
+      summary_text: normalizeSummaryMarkdown(outText),
       key_points: outPoints,
     },
   };
@@ -669,7 +673,8 @@ export async function transcribeAudioWithGemini(
   const audioBase64 = audioBytes.toString('base64');
   const promptText =
     'Transcribe this university lecture audio recording accurately in its spoken language(s) ' +
-    '(Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly. ' +
+    '(Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly, ' +
+    'and insert clear paragraph breaks between distinct topics. ' +
     'Return only the transcription text without extra commentary.';
 
   const candidates: Array<{ model: string; useAudioClient: boolean }> = [

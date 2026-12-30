@@ -1,4 +1,7 @@
 import { jsPDF } from 'jspdf';
+import { normalizeSummaryMarkdown } from './summaryFormat';
+
+export { normalizeSummaryMarkdown };
 
 export type SummaryContentBlock =
   | { type: 'h2'; text: string }
@@ -42,7 +45,8 @@ export function parseInlineRuns(text: string): InlineRun[] {
 
 export function parseSummaryBlocks(text?: string): SummaryContentBlock[] {
   if (!text) return [];
-  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  const normalized = normalizeSummaryMarkdown(text);
+  const lines = normalized.split('\n');
   const blocks: SummaryContentBlock[] = [];
   let i = 0;
 
@@ -359,7 +363,7 @@ function drawStyledLine(
       drawRoundedRect(ctx, cursorX, baselineY - sizePx + 1, textW + 6, sizePx + 4, 3);
       ctx.fillStyle = COLORS.codeBg;
       ctx.fill();
-      ctx.strokeStyle = '#C2EEF0';
+      ctx.strokeStyle = '#BCEEE7';
       ctx.lineWidth = 0.75;
       ctx.stroke();
       ctx.fillStyle = COLORS.teal;
@@ -677,11 +681,11 @@ export async function downloadSummaryAsPdf(payload: SummaryPdfPayload): Promise<
       const blockHeight = Math.max(badgeSize + 4, wrapped.length * bodyLineH + 6);
       ensureSpace(Math.min(blockHeight, bodyLineH * 3 + 10));
 
-      // Numbered teal badge matching the web UI
+      // Numbered badge matching the web UI
       drawRoundedRect(current.ctx, MARGIN_X, y - 14, badgeSize, badgeSize, 5);
-      current.ctx.fillStyle = '#E1F4F5';
+      current.ctx.fillStyle = '#EAF4FC';
       current.ctx.fill();
-      current.ctx.strokeStyle = '#C0E4E6';
+      current.ctx.strokeStyle = '#CFE2EC';
       current.ctx.lineWidth = 0.85;
       current.ctx.stroke();
 

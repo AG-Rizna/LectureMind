@@ -781,6 +781,106 @@ var init_glossaryKb = __esm({
   }
 });
 
+// src/utils/summaryFormat.ts
+function isBulletContinuation(afterDash) {
+  const trimmed = afterDash.trim();
+  if (trimmed.length < 3) return false;
+  if (/^\d+(\.\d+)?(\s|$)/.test(trimmed) && trimmed.length < 18) return false;
+  return true;
+}
+function splitInlineDashes(line, forceIfLong) {
+  const parts = line.split(/[ \t]+-[ \t]+/);
+  if (parts.length <= 1) return [line];
+  const hasMultipleDashes = parts.length >= 3;
+  const result = [];
+  let buffer = parts[0];
+  for (let i = 1; i < parts.length; i += 1) {
+    const next = parts[i];
+    const prevTrimmed = buffer.trimEnd();
+    const prevEndsBoundary = /[.!?।:)]$/.test(prevTrimmed);
+    const prevIsHeading = /^#{1,4}[ \t]+/.test(prevTrimmed);
+    const shouldSplit = isBulletContinuation(next) && (prevIsHeading && (hasMultipleDashes || next.trim().length >= 28 || prevTrimmed.length + next.length > 90) || hasMultipleDashes || prevEndsBoundary && (next.trim().length >= 16 || forceIfLong));
+    if (shouldSplit) {
+      result.push(buffer.trim());
+      buffer = `- ${next.trim()}`;
+    } else {
+      buffer = `${buffer} - ${next}`;
+    }
+  }
+  if (buffer.trim()) {
+    result.push(buffer.trim());
+  }
+  return result;
+}
+function splitInlineNumberedList(line) {
+  if (!/(?:^|\s)1\.\s+\S/.test(line) || !/\s2\.\s+\S/.test(line)) {
+    return [line];
+  }
+  const withBreaks = line.replace(
+    /((?:^#{1,4}[ \t]+[^\n]+?|[.!?।:)]))[ \t]+(\d{1,2}\.[ \t]+(?=\S))/g,
+    "$1\n$2"
+  );
+  const afterHeading = withBreaks.replace(/^(#{1,4}[ \t]+[^0-9\n]{3,80}?)[ \t]+(1\.[ \t]+)/, "$1\n\n$2");
+  return afterHeading.split("\n").map((s) => s.trim()).filter(Boolean);
+}
+function splitOverlongHeading(line) {
+  const match = line.match(/^(#{1,4})[ \t]+(.+)$/);
+  if (!match) return [line];
+  const hashes = match[1];
+  const rest = match[2].trim();
+  if (rest.length <= 120) return [line];
+  const boundaryMatch = rest.match(/^(.{6,95}?(?:[.!?।]|\)|:))[ \t]+(.{20,})$/);
+  if (boundaryMatch) {
+    const heading = boundaryMatch[1].replace(/:$/, "").trim();
+    const body = boundaryMatch[2].trim();
+    return [`${hashes} ${heading}`, "", body];
+  }
+  return [rest];
+}
+function normalizeSummaryMarkdown(text2) {
+  if (!text2) return "";
+  let normalized = String(text2).replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  normalized = normalized.replace(/([^\n#])[ \t]+(#{2,4}[ \t]+)/g, "$1\n\n$2");
+  normalized = normalized.replace(/[ \t]+•[ \t]+/g, "\n- ");
+  const rawLines = normalized.split("\n");
+  const out = [];
+  for (const rawLine of rawLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      if (out.length > 0 && out[out.length - 1] !== "") {
+        out.push("");
+      }
+      continue;
+    }
+    const isHeading = /^#{1,4}[ \t]+/.test(trimmed);
+    const dashSplit = splitInlineDashes(trimmed, isHeading || trimmed.length > 140);
+    for (const part of dashSplit) {
+      const numberedSplit = splitInlineNumberedList(part);
+      for (const seg of numberedSplit) {
+        const safeParts = splitOverlongHeading(seg);
+        for (const s of safeParts) {
+          if (s === "") {
+            if (out.length > 0 && out[out.length - 1] !== "") out.push("");
+            continue;
+          }
+          if (/^#{1,4}[ \t]+/.test(s) && out.length > 0 && out[out.length - 1] !== "") {
+            out.push("");
+          }
+          out.push(s);
+          if (/^#{1,4}[ \t]+/.test(s)) {
+            out.push("");
+          }
+        }
+      }
+    }
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+var init_summaryFormat = __esm({
+  "src/utils/summaryFormat.ts"() {
+  }
+});
+
 // server/lectureLogic.ts
 import crypto2 from "node:crypto";
 function isUniversityEmail(email) {
@@ -1669,7 +1769,7 @@ ${chunk}`,
     workingText = intermediateNotes.join("\n\n");
   }
   const langGuidance = languageStyleGuidance(targetLanguage);
-  const lengthInstruction = summaryLength === "short" ? "MODE: SHORT SUMMARY (5 Important Points).\n- In 'summary_text': Start with a brief '## Main Topic' (localized in the target language) followed by EXACTLY 5 concise, numbered important points ('1. ' through '5. ').\n- In 'key_points': Return EXACTLY 5 concise, high-impact exam revision points spanning the lecture." : "MODE: DETAILED SUMMARY (Concise Topic-Wise Explanation).\n- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings and concise bullet points ('- ') covering core definitions, key comparisons, formulas, and examples (keep each bullet crisp and exam-focused \u2014 no filler paragraphs).\n- In 'key_points': Return 6 to 10 crisp, high-yield exam revision points across every topic.";
+  const lengthInstruction = summaryLength === "short" ? "MODE: SHORT SUMMARY (5 Important Points).\n- In 'summary_text': Start with a brief '## Main Topic' (localized in the target language) on its own line, followed by a blank line and EXACTLY 5 concise, numbered important points ('1. ' through '5. '), each on its OWN line.\n- CRITICAL FORMATTING: Use real newline characters (\\n) between the heading and every point. Never put headings and points on one line.\n- In 'key_points': Return EXACTLY 5 concise, high-impact exam revision points spanning the lecture." : "MODE: DETAILED SUMMARY (Concise Topic-Wise Explanation).\n- In 'summary_text': Organize the summary TOPIC BY TOPIC using '## ' headings (each on its OWN line followed by a blank line) and concise bullet points ('- ', each starting on its OWN new line) covering core definitions, key comparisons, formulas, and examples (keep each bullet crisp and exam-focused \u2014 no filler paragraphs).\n- CRITICAL FORMATTING: Use real newline characters (\\n) before every '## ' heading and before every '- ' bullet point. Never combine multiple headings or bullets on the same line (even when summarizing continuous audio transcripts).\n- In 'key_points': Return 6 to 10 crisp, high-yield exam revision points across every topic.";
   const glossaryInstruction = includeGlossary ? "Extract 5 to 8 genuine technical/domain terms that ACTUALLY APPEAR in the lecture into 'glossary' (each with term_en, meaning_si in Sinhala Unicode, meaning_ta in Tamil Unicode, and a brief 1-sentence explanation). Exclude generic slide headings, names, and course codes." : "Return 'glossary' as an empty list [].";
   const isIndicTarget = targetLanguage === "Tamil" || targetLanguage === "Sinhala";
   const summaryMaxTokens = summaryLength === "short" ? isIndicTarget ? 2800 : 2200 : isIndicTarget ? 5600 : 4096;
@@ -1719,6 +1819,7 @@ ${workingText}`,
     }
   }
   const cleanedData = { ...finalRes.data };
+  cleanedData.summary_text = normalizeSummaryMarkdown(String(cleanedData.summary_text || ""));
   let rawPoints = Array.isArray(cleanedData.key_points) ? cleanedData.key_points.map((p) => String(p).trim()).filter(Boolean) : [];
   if (summaryLength === "short" && rawPoints.length > 5) rawPoints = rawPoints.slice(0, 5);
   else if (summaryLength === "medium" && rawPoints.length > 10) rawPoints = rawPoints.slice(0, 10);
@@ -1757,7 +1858,7 @@ async function translateSummaryToLanguage(params) {
   const maxTokens = isIndicTarget ? 4800 : 3400;
   const baseSystemPrompt = `You are LectureMind's multilingual academic translator. Translate the provided structured lecture summary and EVERY exam revision key point accurately into ${targetLanguage}.
 1. ${langGuidance}
-2. Preserve the EXACT Markdown structure ('## ' headings, numbered lists, bullet lists, bold terms, formulas) of 'summary_text'.
+2. Preserve the EXACT Markdown structure with real newlines (\\n): every '## ' heading on its own line, every numbered or '- ' bullet point on its own line, plus bold terms and formulas.
 3. Translate EVERY item in 'key_points' into the same target language \u2014 keep the exact same number of points.
 4. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).`;
   const cleanedSummary = String(summaryText || "").trim();
@@ -1827,7 +1928,7 @@ ${joinedPoints}`;
   return {
     ...result,
     data: {
-      summary_text: outText,
+      summary_text: normalizeSummaryMarkdown(outText),
       key_points: outPoints
     }
   };
@@ -1877,7 +1978,7 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
   const isVercel = Boolean("1");
   const deadlineMs = Date.now() + (isVercel ? 5e4 : 12e4);
   const audioBase64 = audioBytes.toString("base64");
-  const promptText = "Transcribe this university lecture audio recording accurately in its spoken language(s) (Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly. Return only the transcription text without extra commentary.";
+  const promptText = "Transcribe this university lecture audio recording accurately in its spoken language(s) (Sinhala, Tamil, and/or English). Include all spoken explanations and definitions cleanly, and insert clear paragraph breaks between distinct topics. Return only the transcription text without extra commentary.";
   const candidates = [
     { model: "gemini-3.5-transcribe", useAudioClient: true },
     { model: FALLBACK_GEMINI_MODEL, useAudioClient: false }
@@ -1998,6 +2099,7 @@ var SUMMARY_JSON_SCHEMA, PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, TRANSLATE_
 var init_aiService = __esm({
   "server/aiService.ts"() {
     init_glossaryKb();
+    init_summaryFormat();
     init_lectureLogic();
     SUMMARY_JSON_SCHEMA = {
       type: "object",
