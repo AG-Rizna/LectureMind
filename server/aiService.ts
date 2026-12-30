@@ -305,7 +305,8 @@ function languageStyleGuidance(targetLanguage: string): string {
     return (
       "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, " +
       'natural, grammatically accurate academic Tamil (valid Tamil Unicode ONLY — NEVER return English sentences, and NEVER mix Bengali, Hindi, ' +
-      'or Sinhala characters). Keep essential English technical terms ONLY inside parentheses on first mention ' +
+      'or Sinhala characters). Translate the EXACT meaning of every definition, process step, comparison, cause-effect link, and example faithfully without distorting or omitting key facts. ' +
+      'Keep essential English technical terms ONLY inside parentheses on first mention ' +
       '(e.g., தரவுத்தள இயல்பாக்கம் (Database Normalization)). ' +
       'Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.'
     );
@@ -314,7 +315,8 @@ function languageStyleGuidance(targetLanguage: string): string {
     return (
       "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, " +
       'natural, grammatically accurate academic Sinhala (valid Sinhala Unicode ONLY — NEVER return English sentences, and NEVER mix Tamil, Bengali, ' +
-      'or Hindi characters). Keep essential English technical terms ONLY inside parentheses on first mention ' +
+      'or Hindi characters). Translate the EXACT meaning of every definition, process step, comparison, cause-effect link, and example faithfully without distorting or omitting key facts. ' +
+      'Keep essential English technical terms ONLY inside parentheses on first mention ' +
       '(e.g., දත්ත සමුදාය සාමාන්‍යකරණය (Database Normalization)). ' +
       'Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.'
     );
@@ -322,7 +324,7 @@ function languageStyleGuidance(targetLanguage: string): string {
   return (
     "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in Simple English ONLY " +
     '(Latin English alphabet — NEVER return Tamil or Sinhala script sentences). Use clear, direct, student-friendly ' +
-    'academic English sentences that explain complex ideas simply without losing technical precision. Preserve all ' +
+    'academic English sentences that preserve the EXACT meaning of every definition, process step, comparison, and example without losing technical precision. Preserve all ' +
     'technical terms, mathematical formulas, equations, symbols, and concrete examples from the lecture verbatim.'
   );
 }
@@ -355,6 +357,7 @@ export async function generateStructuredSummary(params: {
           CHUNK_EXTRACT_JSON_SCHEMA,
           deadlineMs,
           1400,
+          true,
         ),
       ),
     );
@@ -510,10 +513,10 @@ export async function translateSummaryToLanguage(params: {
 
   const baseSystemPrompt =
     "You are LectureMind's multilingual academic translator. Translate the provided structured lecture summary " +
-    `and EVERY exam revision key point accurately into ${targetLanguage}.\n` +
+    `and EVERY exam revision key point accurately into ${targetLanguage} without dropping facts or altering technical meaning.\n` +
     `1. ${langGuidance}\n` +
     "2. Preserve the EXACT Markdown structure with real newlines (\\n): every '## ' heading on its own line, every numbered or '- ' bullet point on its own line, plus bold terms and formulas.\n" +
-    "3. Translate EVERY item in 'key_points' into the same target language — keep the exact same number of points.\n" +
+    "3. Translate EVERY item in 'key_points' into the same target language — keep the exact same number of points and faithful meaning.\n" +
     '4. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).';
 
   const cleanedSummary = String(summaryText || '').trim();

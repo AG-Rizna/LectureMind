@@ -1,220 +1,138 @@
-# LectureMind — AI-Powered Multilingual Lecture Revision System
-## Final Project Report Documentation
+# LectureMind
+
+**AI-Powered Multilingual Lecture Summarization & Sinhala–Tamil Study Revision System**
 
 ---
 
-## 1. Project Overview
+**SOFTWARE PROJECT REPORT – TICT3153**
 
-**LectureMind** is a full-stack, university-level web application designed to help undergraduate students — particularly Tamil-speaking and Sinhala-speaking students studying in English-medium programs — understand, summarize, revise, and communicate around academic lectures.
+- **Prepared by:** A.G.Rizna
+- **Registration number:** 2022/ICTS/75
+- **Department:** Department of ICT
+- **Faculty:** Faculty of Technological Studies
+- **University:** University of Vavuniya
 
-Students can upload lecture documents (PDF, DOCX, legacy DOC, plain TXT), paste raw notes, or upload audio recordings. LectureMind extracts readable text (using browser-side document parsing and chunked audio transcription for large files), detects the source language automatically, and generates structured study summaries, topic-wise explanations, grounded trilingual technical glossaries (English, Sinhala, Tamil), and interactive Quick Revision kits (MCQs, flashcards, and short Q&A) in **Tamil**, **Sinhala**, or **Simple English**.
-
----
-
-## 2. Main Objectives
-
-1. **Reduce language barriers in higher education** by translating and simplifying English, Sinhala, or Tamil lecture content into the student's preferred study language while preserving accurate technical terminology.
-2. **Accelerate exam revision** through concise short summaries, topic-wise detailed breakdowns, key concepts, grounded glossaries, multiple-choice quizzes, flashcards, and short-answer questions derived strictly from uploaded lecture materials.
-3. **Support multilingual campus communication** via the Sinhala Communication Helper, enabling Tamil-speaking students to interpret Sinhala classmate/lecturer messages and respond naturally with Tamil-script pronunciation guides.
-4. **Provide a reliable, responsive, data-driven study workspace** where students can manage uploaded lectures, track real study coverage across languages and subjects, and access saved materials on desktop, tablet, or mobile.
-5. **Enable formal academic evaluation** through an integrated Student Evaluation & Baseline Study module supporting Likert quality ratings, blinded baseline comparisons, System Usability Scale (SUS) scoring, and CSV/JSON dataset exports.
+*(Optional Project Logo / Visual: LectureMind Violet-Indigo → Royal Blue → Emerald-Mint Brand Mark)*
 
 ---
 
-## 3. System Features
+## 1. Objectives & Scope
 
-### 3.1 Authentication & Security
-- Two-panel responsive Login, Registration, and Forgot Password pages.
-- University email validation (`*.ac.lk` / `stu.vau.ac.lk`) and registration number tracking.
-- Password visibility toggle, inline validation, and clear success/error feedback.
-- Firebase Authentication support including Google Sign-In alongside traditional email/password authentication.
-- Protected routes ensuring all study materials, summaries, and dashboard analytics are strictly scoped to the authenticated user.
+### Project Objectives
 
-### 3.2 Student Dashboard
-- Personalized welcome header with persistent **Preferred AI Language** selector (`Tamil`, `Sinhala`, `Simple English`), synced across sessions and automatically applied to new summaries.
-- Real-time KPI summary row backed by live PostgreSQL queries (`GET /api/v1/dashboard/stats`):
-  - Uploaded Lectures
-  - AI Summaries (with saved count)
-  - Glossary Terms (grounded EN · SI · TA)
-  - Quick Revision Kits (with helper translation count)
-- **Quick Upload** dropzone allowing drag-and-drop or file selection directly from the dashboard, seamlessly handing the file off to the AI processing studio.
-- **Learning Progress Overview** displaying real distributions for Summary Language Coverage, Summary Depth (Short vs. Detailed), and Top Subjects.
-- **Recently Accessed Study Materials** and **Recent Learning Activity** feeds generated chronologically from actual user database records.
+- Reduce language barriers in Sri Lankan higher education by transforming English, Sinhala, and Tamil lecture materials into clear, faithful summaries in the student's preferred study language (**Tamil**, **Sinhala**, or **Simple English**).
+- Accelerate exam preparation through structured topic-wise bullet summaries, key points, grounded trilingual technical glossaries (EN · SI · TA), and interactive Quick Revision kits (MCQs, flashcards, and short Q&A).
+- Support everyday multilingual campus communication through a Sinhala Communication Helper that translates Sinhala messages into Tamil with suggested replies and Tamil-script pronunciation guides.
+- Provide a secure, responsive, data-driven university study workspace with personal revision history, printable/downloadable Unicode PDF summaries, and a built-in System Usability Scale (SUS) evaluation module.
 
-### 3.3 AI Lecture Processing
-- Supports **PDF, DOCX, DOC, TXT** (up to 25 MB) and **audio recordings** (`MP3, WAV, M4A, OGG, OPUS, AAC, FLAC, WebM`, etc., up to 50 MB).
-- **Browser-side document extraction** for PDF/DOCX/TXT (`src/utils/clientDocumentExtractor.ts`) so large lecture files never hit serverless request payload limits.
-- **Browser-side audio chunking** (`src/utils/clientAudioSplitter.ts`) downmixing and resampling recordings to 12 kHz mono 16-bit PCM WAV chunks (~110 seconds, ~2.64 MB per request) to stay safely within serverless limits and transcribe long lectures reliably.
-- Automatic text cleaning (removes repeated headers/footers and standalone page numbers), low-text density warnings for scanned PDFs, and automatic source language detection.
-- Choice of **Short (5 key points)** or **Detailed (Topic-wise)** summaries with optional grounded trilingual technical glossary.
+### Project Scope
 
-### 3.4 Multilingual Learning & Revision Experience
-- Full Unicode font support via **Noto Sans Tamil** and **Noto Sans Sinhala** with generous line-height (`1.7`–`1.75`) for comfortable reading of Tamil and Sinhala scripts.
-- Target-script verification (`matchesTargetLanguageScript`) ensuring generated or cached summaries genuinely match the requested Tamil, Sinhala, or Simple English script.
-- Instant non-destructive language switching inside any saved summary.
-- **Quick Revision Kit** with interactive multiple-choice quiz scoring/explanations, flip flashcards, and expandable short-answer questions grounded in the uploaded lecture.
-- **Revision Library** with debounced search, segmented language filters, `Saved only` toggle, and inline delete confirmation.
+#### Functional Scope
 
-### 3.5 Sinhala Communication Helper
-- Translates Sinhala messages into Tamil with suggested Sinhala replies and Tamil-script pronunciation guides (`SAY` / `MEANS`).
-- Categorized campus situation phrases (`Assignment`, `Notes`, `Doubt`, `Thanks`, `Lecturer`, `Everyday`), a searchable **More University Phrases** slide-over drawer, and private browser-stored **Custom / Saved** phrases.
+- **Account Management & Security**: University email (`*.ac.lk` / `stu.vau.ac.lk`) registration, login, password recovery, Google Sign-In via Firebase Authentication, and user-scoped protected routes.
+- **Multilingual Lecture Processing**: Upload PDF, DOCX, DOC, TXT documents (up to 25 MB), paste raw notes, or upload audio recordings (up to 50 MB) with automatic source language detection, Short (5 points) or Detailed (topic-wise) modes, and browser-side chunking.
+- **Study Output, Revision & Export**: Instant non-destructive switching between Tamil, Sinhala, and Simple English summaries, Markdown formatting normalization, grounded trilingual glossaries, Quick Revision kits, Copy Summary, clean Print Summary layout, and high-DPI Indic Unicode PDF download.
+- **Library, Helper & Evaluation**: Searchable Revision Library with language filters and saved toggle, Sinhala Communication Helper with curated campus phrasebook, live PostgreSQL Dashboard analytics, and a formal Evaluation Study (Likert ratings, 3-way blinded comparison, SUS calculator, CSV/JSON export).
 
-### 3.6 Academic Evaluation & Baseline Study
-- 7-criterion summary & translation quality rating form (1–5 Likert scale).
-- Blinded 3-way baseline comparison (LectureMind vs. Direct Google Translate vs. Plain Single-Prompt AI) with reveal toggle.
-- Integrated 10-item **System Usability Scale (SUS)** calculator with live score preview and grade classification.
-- Optional bilingual reviewer metrics (key-point coverage % and translation error count).
-- One-click CSV and JSON dataset export for academic reporting.
+#### Non-Functional Scope
+
+- **Security & Privacy**: Server-side-only API key isolation (`GEMINI_API_KEY`, `DATABASE_URL`), native Node.js RS256 JWKS token verification, strict per-user data scoping, per-endpoint rate limiting, safe JSX rendering, and CSV escaping.
+- **Performance & Reliability**: Minimal-thinking Gemini generation, parallel multi-chunk extraction (`gemini-3.5-flash-lite` + `gemini-helium`), automatic model fallback on rate limits, client-side PDF/DOCX/audio processing to avoid serverless payload caps, and zero-error graceful fallbacks.
+- **Usability & Accessibility**: Responsive left-sidebar workspace adapting smoothly from desktop (`1440px`) to mobile (`390px`), `Noto Sans Tamil` and `Noto Sans Sinhala` Unicode fonts with generous line-height, ARIA labels/roles, keyboard focus rings, and `prefers-reduced-motion` support.
+- **Maintainability & Compatibility**: Modular TypeScript architecture with decoupled pure business logic (`server/lectureLogic.ts`, `src/utils/summaryFormat.ts`), automated `node:test` unit tests (17 passing), and cross-browser print/PDF compatibility.
 
 ---
 
-## 4. UI/UX Improvements
+## 2. Technology Stack
 
-The visual upgrade preserves LectureMind's identity while transitioning from heavy cyan gradients/glassmorphism to a crisp, accessible, university-grade light design system:
-
-| Design Token | Hex | Role |
+| Layer | Technology Used | Role / Purpose |
 |---|---|---|
-| Primary Deep Teal | `#087F8C` | Primary actions, active navigation, progress indicators, brand mark |
-| Secondary Aqua | `#45C6C8` | Interactive hover accents, secondary progress bars |
-| Accent Soft Cyan | `#B8ECEB` | Subtle borders, focus rings, highlight washes |
-| Canvas Background | `#F2FAFA` | Very light aqua workspace background |
-| Card Surface | `#FFFFFF` | Flat crisp cards with soft teal-tinted shadows |
-| Main Text | `#172B3A` | High-contrast dark navy body and headings |
-| Secondary Text | `#64748B` | Captions, metadata, timestamps, labels |
+| **Front-end** | React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router, Lucide Icons, Axios | Responsive single-page application (SPA), accessible UI components, routing, state management, and REST API communication |
+| **Back-end** | Node.js 22, Express 4, Multer, `esbuild` (`server/vercelApp.mjs`) | REST API server, input validation, rate limiting, RS256 JWKS auth verification, AI orchestration, and serverless bundling |
+| **Database** | PostgreSQL with Drizzle ORM & `pg` driver (11 relational tables) | Persistent user-scoped storage for accounts, lectures, summaries, multilingual versions, glossaries, revision kits, helper translations, and evaluation responses |
+| **Hosting** | Vercel (Static SPA + Serverless API) | Production deployment with automated GitHub integration, HTTPS delivery, and serverless API execution |
+| **Other** | Google Gemini API (`@google/genai`), Firebase Authentication, `unpdf`, `jszip`, Web Audio API, `jsPDF` + HTML5 Canvas 2D, `node:test` (`tsx`) | Summarization/translation/transcription AI, Email & Google Sign-In, client-side PDF/DOCX extraction and 12 kHz WAV audio splitting, crisp Indic Unicode PDF export, and automated unit testing |
 
-Key UX refinements:
-- **Left Sidebar Navigation Architecture**: Fixed `248px` sidebar on desktop with slim sticky top bar (`New summary` primary CTA + profile menu), converting cleanly to a slide-over drawer on tablets and mobile phones with backdrop scrim, Escape key support, and route-change auto-close.
-- **Typography & Script Legibility**: `Plus Jakarta Sans` (headings), `DM Sans` (body), `JetBrains Mono` (code/token estimates), `Noto Sans Tamil`, and `Noto Sans Sinhala`, with `tabular-nums` on all numeric metrics and `text-wrap: balance` on display titles.
-- **Reduced Visual Noise**: Replaced cluttered static pill badges with clean inline metadata separated by `·` bullets, unified interactive language/category selectors into crisp segmented controls, and adopted single-elevation white cards.
-- **Accessibility & Responsiveness**: Verified touch targets (`>= 40–44px`), visible keyboard focus rings, ARIA labels/roles (`tablist`, `aria-pressed`, `aria-live`), `prefers-reduced-motion` support, and responsive layouts across desktop (`1440px`), laptop, tablet, and mobile (`390px`).
-
----
-
-## 5. System Architecture
+### System Architecture Overview
 
 ```text
-+-------------------------------------------------------------------+
-|                        Browser Client (React 19)                  |
-|  - Vite SPA + Tailwind CSS v4 + React Router                      |
-|  - Client PDF/DOCX/TXT Extractor (unpdf / jszip)                  |
-|  - Client Audio Resampler & WAV Splitter (Web Audio API)          |
-|  - Shared Constants & Hooks (languages, preferred language)       |
-|  - Firebase Client SDK (Email/Password + Google Sign-In)          |
-+----------------------------------+--------------------------------+
-                                   | HTTPS / Bearer Token (REST JSON)
-                                   v
-+-------------------------------------------------------------------+
-|                 Express Backend / Vercel Serverless               |
-|  - Native Node RS256 JWKS Token Verification                      |
-|  - Rate Limiting & Input Validation                               |
-|  - Pure Domain Logic (server/lectureLogic.ts)                     |
-|  - AI Orchestration (server/aiService.ts)                         |
-|  - Document & Audio Extraction Fallbacks                          |
-+----------------+---------------------------------+----------------+
-                 |                                 |
-                 v                                 v
-+--------------------------------+  +-------------------------------+
-|     PostgreSQL (Drizzle ORM)   |  |        Gemini API (Server)    |
-|  - Local: Cloud SQL Postgres   |  |  - Summarization & Glossary   |
-|  - Prod: Supabase Postgres     |  |  - Translation & Script Check |
-|  - 11 relational tables        |  |  - Audio Transcription        |
-|  - Strictly user-scoped reads  |  |  - Quick Revision Kits        |
-+--------------------------------+  +-------------------------------+
+Browser Client (React 19 + Vite + Tailwind CSS v4)
+  ├─ Client PDF/DOCX/TXT Extractor (unpdf / jszip)
+  ├─ Client Audio Resampler & WAV Splitter (Web Audio API)
+  ├─ Canvas 2D + jsPDF Indic Unicode Exporter
+  └─ Firebase Auth Client SDK (Email/Password + Google Sign-In)
+                        │
+                        ▼  HTTPS / Bearer Token (REST JSON)
+Express / Vercel Serverless Backend (server/aiService.ts, server/lectureLogic.ts)
+  ├─ RS256 JWKS Verification & Per-User Scoping
+  ├─ Rate Limiting, Upload Validation & Markdown Normalizer
+  ├─ Parallel Multi-Chunk Extraction + Script Verification
+  └───────────────┬───────────────────────────────┬───────────────────
+                  ▼                               ▼
+     PostgreSQL (Drizzle ORM)         Google Gemini API (Server-Side)
+     11 Normalized Relational Tables  Summarization, Translation, Audio
 ```
 
-### Scalability & Modularity for Future Enhancements
-- Centralized language registry (`src/constants/languages.ts`) makes adding additional languages (e.g., Hindi, Arabic, French) a single configuration change across selectors and progress breakdowns.
-- Pure, framework-independent business logic (`server/lectureLogic.ts`) isolates dashboard aggregation, chunking, script verification, SUS scoring, and density checks for easy unit testing and future microservice extraction.
-- Normalized relational schema separates `lectures`, `summaries`, `summary_languages`, `quick_revisions`, `glossary_terms`, `comm_translations`, and `evaluation_responses`, allowing future spaced-repetition, analytics, or recommendation tables to attach cleanly by foreign key.
+---
+
+## 3. Features & Functionalities
+
+| Feature | Description |
+|---|---|
+| **1. University Authentication & Recovery** | Split-panel responsive Login, Registration, and Forgot Password pages with `*.ac.lk` / `stu.vau.ac.lk` email validation, password visibility toggle, autofill-safe form reading, and Google Sign-In via Firebase Authentication. |
+| **2. Student Dashboard & Quick Upload** | Displays real-time PostgreSQL KPIs (Uploaded Lectures, AI Summaries, Glossary Terms, Quick Revision Kits), language coverage bars, subject distribution, recent activity feed, persistent Preferred AI Language selector, and drag-and-drop Quick Upload handoff. |
+| **3. Multilingual AI Lecture Summarization** | Accepts PDF, DOCX, DOC, TXT notes (up to 25 MB), pasted text, or audio recordings (up to 50 MB). Performs browser-side extraction and chunked audio transcription, detects source language automatically, and produces faithful Short (5-point) or Detailed (topic-wise) summaries in **Tamil**, **Sinhala**, or **Simple English**. |
+| **4. Formatted Output, Print & PDF Export** | Automatic Markdown normalizer turns even flattened audio transcripts into clean underlined headings and bullet points. Supports one-click **Copy**, clean A4 **Print Summary** (hiding navigation and buttons), and **Download PDF** rendered via Canvas 2D + `jsPDF` so Tamil and Sinhala Unicode scripts display perfectly. |
+| **5. Grounded Trilingual Technical Glossary** | Extracts 5–8 key domain terms directly grounded in the uploaded lecture text, providing English term, Sinhala Unicode meaning, Tamil Unicode meaning, and a concise academic explanation to eliminate hallucinated definitions. |
+| **6. Interactive Quick Revision Kit** | Generates exam-ready multiple-choice questions (with live scoring and explanations), interactive flip flashcards, and expandable short-answer questions in the student's active summary language. |
+| **7. Revision Library & Sinhala Helper** | Searchable Revision Library with debounced text search, language filters, saved-only toggle, and delete confirmation. The Sinhala Communication Helper translates Sinhala campus messages into Tamil with polite Sinhala replies, Tamil-script pronunciation guides, and a categorized phrasebook. |
+| **8. Academic Evaluation & SUS Study** | Built-in evaluation workflow featuring 7-criterion Likert ratings, blinded 3-way baseline comparison (LectureMind vs. Google Translate vs. plain AI), live 10-item System Usability Scale (SUS) score calculator, reviewer error/coverage fields, and CSV/JSON dataset exports. |
 
 ---
 
-## 6. Technologies Used
+## 4. UI/UX Screenshots
 
-- **Frontend**: React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router, Lucide Icons, Axios
-- **Client Media & Parsing**: `unpdf`, `jszip`, Web Audio API (12 kHz mono PCM WAV encoder/splitter)
-- **Backend**: Node.js, Express 4, Multer, Drizzle ORM, `pg` (PostgreSQL driver)
-- **Authentication**: Firebase Authentication (Email/Password + Google Sign-In) with native `node:crypto` RS256 JWKS verification on the backend
-- **Database**: PostgreSQL (Cloud SQL locally; Supabase PostgreSQL in production)
-- **AI Services**: Google Gemini API via `@google/genai` SDK (server-side only)
-- **Testing & Build**: `node:test` via `tsx`, ESLint, Vite production build, esbuild serverless bundle (`server/vercelApp.mjs`)
-- **Deployment**: Vercel (serverless API + static SPA bundle)
+1. **Login / Sign-in Screen**
+   - *[Insert Screenshot: Login Page — Desktop]*
+   - *Figure 1: LectureMind split-panel login screen featuring the Violet-Indigo to Emerald-Mint gradient theme, 3D multilingual study illustration with floating “Tamil, Sinhala, English” badge, email/password form, and Google Sign-In.*
 
----
+2. **Registration Screen**
+   - *[Insert Screenshot: Registration Page — Desktop]*
+   - *Figure 2: Student registration screen validating university email (`*.ac.lk` / `stu.vau.ac.lk`), registration number, full name, and dedicated password with instant inline feedback.*
 
-## 7. AI Integration
+3. **Main Dashboard**
+   - *[Insert Screenshot: Student Dashboard — Desktop]*
+   - *Figure 3: Authenticated student dashboard displaying real-time PostgreSQL study KPIs, Preferred AI Language selector, drag-and-drop Quick Upload card, and Learning Progress Overview.*
 
-- **Server-Side Isolation**: All Gemini API calls run exclusively on the backend (`server/aiService.ts`). API keys are never exposed to the browser bundle.
-- **Structured Output Pipeline**: Summarization and trilingual technical glossary generation are requested in structured JSON with `thinking_level: 'minimal'` for fast latency within serverless timeouts.
-- **Model Fallback & Quota Resilience**:
-  - Text summarization automatically falls back between models on rate limit or transient errors.
-  - Audio transcription falls back from `gemini-3.5-transcribe` (`v1beta`) to `gemini-3.5-flash-lite` (`v1`), separating transient `rate_limit` errors (pacing + automatic retry) from true daily `quota` limits (clean partial-progress reporting).
-- **Script Verification & Cache Integrity**: Generated and cached Tamil/Sinhala summaries are validated via Unicode script-ratio checks (`matchesTargetLanguageScript`) to prevent returning wrong-language output.
-- **Grounding & Academic Integrity**: Glossary terms are filtered against extracted source lecture text to minimize hallucinated definitions, and a subtle disclaimer banner reminds students to cross-check AI summaries against official lecture materials.
+4. **Main Feature / Process Screen**
+   - *[Insert Screenshot: Summary Detail Page (Tamil) — Desktop]*
+   - *Figure 4: Structured Tamil lecture summary displaying cleanly formatted underlined section headings, crisp bullet points, Key Points, language switcher, and Download PDF / Print Summary / Copy action bar.*
 
 ---
 
-## 8. Security Considerations
+## 5. Challenges & Resolutions
 
-- **Protected Credentials**: Secrets (`GEMINI_API_KEY`, `DATABASE_URL`, etc.) live strictly in server-side environment variables and are excluded from version control and client bundles.
-- **Authentication & Authorization**: Every private API route verifies the caller's Firebase ID token / session token via RS256 JWKS signature checking (`requireAuth`). All database reads, updates, deletes, and dashboard statistics are strictly scoped to `req.currentUser.id`.
-- **Upload Validation**: Enforces file-extension allowlists, file-size limits (25 MB documents, 50 MB audio split client-side to < 3.5 MB chunks), and character caps (150,000 characters per summary request).
-- **Rate Limiting**: Per-endpoint throttling protects authentication, AI generation, and audio transcription endpoints against abuse.
-- **Safe Rendering**: All AI outputs and user text render through React's safe JSX bindings (custom inline Markdown tokenizer for `**bold**` and `` `code` `` without `dangerouslySetInnerHTML`).
-- **CSV Export Escaping**: Neutralizes quotes and delimiters when exporting evaluation datasets.
-
----
-
-## 9. Testing
-
-### Automated Unit Testing (`node:test`)
-Run via `npx --yes tsx --test server/lectureLogic.test.ts` covering:
-- University email validation (`*.ac.lk` / `stu.vau.ac.lk`)
-- Automatic source language detection (English, Sinhala, Tamil)
-- Text chunking and boundary preservation
-- PDF page cleaning, repeated header/footer removal, and section assembly
-- Low-text density detection for scanned slides
-- System Usability Scale (SUS) calculation accuracy
-- Grounded glossary extraction and stopword filtering
-- Quick revision sanitization (MCQs, flashcards, short Q&A)
-- Structured JSON offline/demo generator outputs
-- Target-language Unicode script verification
-- Stereo-to-12 kHz mono WAV audio resampling and chunk sizing (`< 2.7 MB`)
-- Real dashboard stats aggregation (empty state, deduplicated language counts, length split, sorted top subjects, chronological activity ordering)
-
-### Build, Lint & Serverless Bundle Verification
-- `npm run build` (`compile_applet`) verifies TypeScript compilation and Vite bundling.
-- `npm run lint` (`lint_applet`) checks syntax, undefined references, and hook/lint rules.
-- Serverless bundle check ensures `server/vercelApp.mjs` imports zero forbidden runtime packages (`firebase-admin`, `jwks-rsa`, `jose`, `vite`).
-
-### Browser & Responsive Verification
-Verified in headless Chromium across desktop (`1440×900`) and mobile (`390×844`) viewports:
-- Login, Registration, and Forgot Password split layouts and form validation.
-- Dashboard real KPI cards, Quick Upload handoff to New Summary, and Preferred AI Language sync across reloads.
-- Sidebar navigation (desktop) and slide-over mobile drawer (open, navigate, close).
-- Revision Library filtering and search, New Summary studio, Communication Helper tabs and drawer, Evaluation form and live SUS preview.
-- Absence of console errors, unexpected network failures, or horizontal overflow on mobile.
+| Challenges | Resolutions |
+|---|---|
+| **1. Serverless upload size limits for large PDFs and audio files** | Implemented browser-side PDF/DOCX/TXT text extraction (`unpdf`, `jszip`) and Web Audio API downmixing/resampling into 12 kHz mono 16-bit PCM WAV chunks (~2.64 MB each) so large files stay safely within serverless payload limits. |
+| **2. Flattened single-line AI summaries from continuous audio transcripts** | Built a shared zero-dependency Markdown normalizer (`src/utils/summaryFormat.ts`) and strengthened AI prompts to enforce real newlines (`\n`), automatically splitting inline `##` headings, `-` bullets, and numbered points on screen, in print, and in PDF exports while preserving hyphenated words and `C#`/math expressions. |
+| **3. Broken Tamil & Sinhala Unicode rendering in standard PDF libraries** | Replaced plain built-in PDF text rendering with a high-DPI (2×) HTML5 Canvas 2D pipeline wrapped into `jsPDF`, waiting for `Noto Sans Tamil` and `Noto Sans Sinhala` fonts to load so complex Indic ligatures and inline code pills render accurately. |
+| **4. Language drift & slow latency across 3-language summaries** | Added Unicode script-ratio verification (`matchesTargetLanguageScript` / `matchesSummaryVersionScript`) with automatic fallback retry on mismatch, set `thinking_level: 'minimal'`, and routed parallel multi-chunk extraction through `gemini-3.5-flash-lite` while keeping `gemini-helium` for faithful final Tamil, Sinhala, and Simple English generation. |
+| **5. Login validation errors from misleading placeholders & browser autofill** | Replaced dot password placeholders (`••••••••`) with clear text (`Enter your password`), read live values via `FormData` on submit so silent browser autofill is captured accurately, and added field-specific error messages with automatic focus. |
+| **6. Gemini API rate limits & free-tier quota interruptions** | Configured automatic model fallback between primary and fallback Gemini models for both text summarization and audio transcription (`gemini-3.5-transcribe` → `gemini-3.5-flash-lite`), exponential backoff on transient errors, and clear partial-progress/retry messages. |
 
 ---
 
-## 10. Limitations
+## 6. Conclusion
 
-1. **API Quota & Latency**: Free-tier Gemini API keys impose daily request caps (especially on large multi-chunk audio recordings and long multi-chapter PDFs).
-2. **Scanned Image-Only PDFs**: While text-based PDFs and DOCX files extract cleanly in the browser, purely scanned or handwritten slide images may yield low text density unless OCR/manual paste is used.
-3. **Legacy `.doc` Format**: Older binary `.doc` files over 3.5 MB cannot be uploaded through serverless endpoints and should be converted to `.docx` or `.pdf`.
-4. **Offline Custom Phrases Scope**: Custom/bookmarked phrases in the Sinhala Communication Helper are currently stored in browser `localStorage` per user account rather than synced across devices.
-5. **AI Translation Nuance**: Colloquial Tamil/Sinhala nuances and highly specialized domain idioms can occasionally require review against official course notes.
+**LectureMind** successfully addresses the academic comprehension and campus communication barriers faced by Tamil-speaking and Sinhala-speaking university students in English-medium programs. By combining browser-side document and audio preprocessing, faithful multilingual AI summarization in Tamil, Sinhala, and Simple English, grounded trilingual glossaries, interactive exam revision kits, printable/downloadable Indic Unicode PDF handouts, and a formal SUS evaluation framework inside a polished, secure full-stack architecture, the system delivers a practical and scalable study companion ready for academic deployment and final evaluation.
 
 ---
 
-## 11. Future Enhancements
+## 7. Future Enhancements
 
-The current modular architecture cleanly supports future development without altering existing workflows:
-
-- **AI-Generated Flashcards with Spaced Repetition**: Track review intervals and mastery status per flashcard in PostgreSQL.
-- **Smart Revision Timetable**: Generate exam-week study schedules weighted by subject lecture count and exam dates.
-- **Student Performance Analytics**: Aggregate quiz scores over time to highlight weak topics and revision consistency.
-- **Personalized Learning Recommendations**: Suggest which lectures or glossary terms to revisit based on missed MCQs and recent activity.
-- **Voice-Based Learning Assistant**: Interactive spoken Q&A and audio playback for Tamil and Sinhala explanations.
-- **Additional Language Support**: Extend `SUPPORTED_LANGUAGES` to support more regional and international academic languages.
-- **Cross-Device Synced Custom Phrasebook**: Migrate helper bookmarks from `localStorage` to a PostgreSQL table.
+- **Spaced-Repetition Flashcard Scheduling**: Store review intervals, confidence ratings, and mastery progress per flashcard in PostgreSQL to schedule optimal exam revision reminders.
+- **Smart Exam Revision Timetable**: Automatically generate personalized weekly study schedules based on subject lecture counts, exam dates, and weak quiz topics.
+- **Student Performance & Quiz Analytics**: Track MCQ accuracy trends across lectures and languages to visually highlight topics needing extra review.
+- **Voice-Based Multilingual Study Assistant**: Add spoken audio playback (text-to-speech) for Tamil and Sinhala summaries and interactive voice Q&A for hands-free revision.
+- **Expanded Language Support & Cross-Device Phrasebook Sync**: Extend the centralized language registry to additional languages and migrate saved custom Communication Helper phrases from browser `localStorage` to PostgreSQL.
