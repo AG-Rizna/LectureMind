@@ -17,8 +17,20 @@ import { isSupportedLanguage, type SummaryLanguageId } from '../constants/langua
 import DisclaimerBanner from '../components/DisclaimerBanner';
 import LanguageSelector from '../components/LanguageSelector';
 import Toast, { type ToastMessage } from '../components/Toast';
-import { extractLectureFileInBrowser } from '../utils/clientDocumentExtractor';
+import {
+  extractLectureFileInBrowser,
+  prepareImageForUpload,
+} from '../utils/clientDocumentExtractor';
 import { splitAudioFileForUpload } from '../utils/clientAudioSplitter';
+import {
+  AUDIO_ACCEPT_ATTR,
+  getFileExtension,
+  isAudioFile,
+  isImageFile,
+  isSupportedDocumentExt,
+  LECTURE_ACCEPT_ATTR,
+  SUPPORTED_UPLOAD_LABEL,
+} from '../constants/fileTypes';
 
 const SERVERLESS_SAFE_UPLOAD_BYTES = 3.5 * 1024 * 1024;
 const MAX_LECTURE_CHARS = 150000;
@@ -36,26 +48,6 @@ interface SelectedFileMeta {
   ext: string;
   ocrPages: number;
 }
-
-const AUDIO_EXTS = [
-  'mp3',
-  'wav',
-  'm4a',
-  'ogg',
-  'oga',
-  'opus',
-  'aac',
-  'flac',
-  'webm',
-  'weba',
-  'aiff',
-  'aif',
-  'mp4',
-  'mpeg',
-  'mpga',
-  'amr',
-  '3gp',
-];
 
 export default function NewSummaryPage() {
   const navigate = useNavigate();
@@ -83,6 +75,7 @@ export default function NewSummaryPage() {
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [extracting, setExtracting] = useState(false);
+  const [extractStatus, setExtractStatus] = useState('Extracting readable text from your document...');
   const [dragging, setDragging] = useState(false);
   const [estimate, setEstimate] = useState<EstimateResult | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -140,8 +133,7 @@ export default function NewSummaryPage() {
   const handleAudioSelect = async (file?: File) => {
     if (!file) return;
     setError('');
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    if (!AUDIO_EXTS.includes(ext) && !file.type?.startsWith('audio/')) {
+    if (!isAudioFile(file.name, file.type)) {
       setError(
         'Unsupported audio format. Supported formats: .mp3, .wav, .m4a, .ogg, .opus, .aac, .flac, .webm, .aiff, .mp4, .amr, .3gp.',
       );
@@ -307,14 +299,17 @@ export default function NewSummaryPage() {
   const handleFileExtract = async (file?: File) => {
     if (!file) return;
     setError('');
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    if (AUDIO_EXTS.includes(ext) || file.type?.startsWith('audio/')) {
+    const ext = getFileExtension(file.name);
+    const isAudio = isAudioFile(file.name, file.type);
+    const isImg = isImageFile(file.name, file.type);
+
+    if (isAudio) {
       await handleAudioSelect(file);
       return;
     }
-    if (!['pdf', 'docx', 'doc', 'txt'].includes(ext)) {
+    if (!isImg && !isSupportedDocumentExt(ext)) {
       setError(
-        'Unsupported file type. Upload a .pdf, .docx, .doc, .txt, or audio file (.mp3, .wav, .m4a, .ogg, .opus, .aac, .flac, .webm).',
+        'Unsupported file type. Upload PDF, Word (.docx, .doc), PowerPoint (.pptx), Excel (.xlsx), OpenDocument (.odt, .odp), RTF, HTML, Markdown, CSV, JSON, XML, TXT, images (PNG, JPG, WebP, GIF, BMP, TIFF, HEIC), or audio recordings.',
       );
       return;
     }
@@ -324,6 +319,11 @@ export default function NewSummaryPage() {
     }
 
     setExtracting(true);
+    setExtractStatus(
+      isImg
+        ? 'Preparing image and extracting text (OCR)...'
+        : 'Extracting readable text from your document...',
+    );
     setUploadProgress(10);
     try {
       let data: {
@@ -337,13 +337,29 @@ export default function NewSummaryPage() {
         suggested_title?: string;
       };
 
-      if (ext === 'pdf' || ext === 'docx' || ext === 'txt') {
+      if (isImg) {
+        const prepared = await prepareImageForUpload(file);
+        setExtractStatus('Extracting text from image (OCR)...');
+        setUploadProgress(35);
+        const formData = new FormData();
+        formData.append('file', prepared);
+        const res = await api.post('/lectures/extract', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: 180000,
+          onUploadProgress: (evt) => {
+            if (evt.total) {
+              setUploadProgress(Math.max(35, Math.round((evt.loaded * 100) / evt.total)));
+            }
+          },
+        });
+        data = res.data;
+      } else if (ext !== 'doc') {
         try {
           data = await extractLectureFileInBrowser(file, setUploadProgress);
         } catch (browserErr) {
           const msg = browserErr instanceof Error ? browserErr.message : String(browserErr);
           const isUserContentError =
-            /empty|no readable text|no extractable|scanned images|zero pages|does not match a valid/i.test(
+            /empty|no readable text|no extractable|scanned images|zero pages|does not match a valid|missing slides|missing worksheets/i.test(
               msg,
             );
           if (isUserContentError || file.size > SERVERLESS_SAFE_UPLOAD_BYTES) {
@@ -391,7 +407,7 @@ export default function NewSummaryPage() {
       setSelectedFile({
         name: data.filename,
         size: data.file_size_bytes,
-        ext,
+        ext: isImg ? 'image' : ext || 'txt',
         ocrPages: data.ocr_pages_used || 0,
       });
       setPageCount(data.page_count);
@@ -411,9 +427,7 @@ export default function NewSummaryPage() {
         setExtractWarning('');
         setLowTextBaseline('');
         const ocrNote =
-          (data.ocr_pages_used || 0) > 0
-            ? ` (OCR applied on ${data.ocr_pages_used} slide/page)`
-            : '';
+          (data.ocr_pages_used || 0) > 0 ? ' via image OCR' : '';
         setToast({
           type: 'success',
           message: `Lecture text extracted${ocrNote}. Review below before generating.`,
@@ -426,6 +440,8 @@ export default function NewSummaryPage() {
       setError(getErrorMessage(err, 'Failed to extract text from the uploaded file.'));
     } finally {
       setExtracting(false);
+      setExtractStatus('Extracting readable text from your document...');
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -526,8 +542,8 @@ export default function NewSummaryPage() {
           New Summary
         </h1>
         <p className="mt-1 text-sm text-[#64748B]">
-          Upload lecture PDFs, Word notes, text, or audio recordings — source language is detected
-          automatically.
+          Upload lecture PDFs, Word notes, slides, spreadsheets, images, text files, or audio
+          recordings — source language is detected automatically.
         </p>
       </header>
 
@@ -552,7 +568,7 @@ export default function NewSummaryPage() {
               {uploadingAudio
                 ? audioProgress || 'Transcribing audio recording...'
                 : extracting
-                  ? 'Extracting readable text from your document...'
+                  ? extractStatus
                   : `Generating structured ${summaryLanguage} summary and revision glossary...`}
             </span>
             {uploadProgress > 0 && (extracting || uploadingAudio) && (
@@ -594,20 +610,20 @@ export default function NewSummaryPage() {
                 Drag and drop a lecture file here, or browse
               </p>
               <p className="mt-1 text-xs text-[#64748B]">
-                PDF, DOCX, DOC, TXT (max 25 MB) · Audio recordings (max 50 MB)
+                {SUPPORTED_UPLOAD_LABEL}
               </p>
 
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.docx,.doc,.txt,.mp3,.wav,.m4a,.ogg,.oga,.opus,.aac,.flac,.webm,.weba,.aiff,.aif,.mp4,.mpeg,.mpga,.amr,.3gp,audio/*"
+                accept={LECTURE_ACCEPT_ATTR}
                 className="hidden"
                 onChange={(e) => void handleFileExtract(e.target.files?.[0])}
               />
               <input
                 ref={audioInputRef}
                 type="file"
-                accept=".mp3,.wav,.m4a,.ogg,.oga,.opus,.aac,.flac,.webm,.weba,.aiff,.aif,.mp4,.mpeg,.mpga,.amr,.3gp,audio/*"
+                accept={AUDIO_ACCEPT_ATTR}
                 className="hidden"
                 onChange={(e) => void handleAudioSelect(e.target.files?.[0])}
               />
@@ -650,8 +666,16 @@ export default function NewSummaryPage() {
                   <FileText className="w-3.5 h-3.5 text-[#1B7AC8] shrink-0" />
                   <span className="truncate">
                     {selectedFile.name}
-                    {pageCount ? ` (${pageCount} page${pageCount > 1 ? 's' : ''})` : ''}
-                    {selectedFile.ocrPages > 0 ? ` · OCR ${selectedFile.ocrPages}` : ''}
+                    {pageCount && selectedFile.ext !== 'image'
+                      ? ` (${pageCount} ${
+                          selectedFile.ext === 'pptx'
+                            ? `slide${pageCount > 1 ? 's' : ''}`
+                            : selectedFile.ext === 'xlsx'
+                              ? `sheet${pageCount > 1 ? 's' : ''}`
+                              : `page${pageCount > 1 ? 's' : ''}`
+                        })`
+                      : ''}
+                    {selectedFile.ocrPages > 0 ? ' · OCR applied' : ''}
                   </span>
                   <button
                     type="button"

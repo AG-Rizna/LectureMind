@@ -1,52 +1,32 @@
 import path from 'node:path';
 import {
+  AUDIO_EXT_SET,
+  AUDIO_MIME_MAP,
+  IMAGE_EXT_SET,
+  IMAGE_MIME_MAP,
+  isPlainTextExt,
+  isSupportedDocumentExt,
+} from '../src/constants/fileTypes.ts';
+import {
+  extractDocxFromZip,
+  extractHtmlText,
+  extractOpenDocumentFromZip,
+  extractPlainText,
+  extractPptxFromZip,
+  extractRtfText,
+  extractXlsxFromZip,
+} from '../src/utils/officeTextParsers.ts';
+import {
   analyzeTextDensity,
   assemblePageSections,
   cleanSinglePageText,
   type PageSectionInput,
 } from './lectureLogic.ts';
-import { ServiceError, transcribeAudioWithGemini } from './aiService.ts';
-
-const ALLOWED_DOC_EXTENSIONS = new Set(['.pdf', '.txt', '.docx', '.doc']);
-const ALLOWED_AUDIO_EXTENSIONS = new Set([
-  '.mp3',
-  '.wav',
-  '.m4a',
-  '.ogg',
-  '.oga',
-  '.opus',
-  '.aac',
-  '.flac',
-  '.webm',
-  '.weba',
-  '.aiff',
-  '.aif',
-  '.mp4',
-  '.mpeg',
-  '.mpga',
-  '.amr',
-  '.3gp',
-]);
-
-const AUDIO_MIME_MAP: Record<string, string> = {
-  mp3: 'audio/mpeg',
-  mpeg: 'audio/mpeg',
-  mpga: 'audio/mpeg',
-  wav: 'audio/wav',
-  m4a: 'audio/mp4',
-  mp4: 'audio/mp4',
-  ogg: 'audio/ogg',
-  oga: 'audio/ogg',
-  opus: 'audio/ogg',
-  aac: 'audio/aac',
-  flac: 'audio/flac',
-  webm: 'audio/webm',
-  weba: 'audio/webm',
-  aiff: 'audio/aiff',
-  aif: 'audio/aiff',
-  amr: 'audio/amr',
-  '3gp': 'audio/3gpp',
-};
+import {
+  extractTextFromImageWithGemini,
+  ServiceError,
+  transcribeAudioWithGemini,
+} from './aiService.ts';
 
 function suggestTitle(filename: string): string {
   const stem = path.basename(filename, path.extname(filename));
@@ -54,61 +34,8 @@ function suggestTitle(filename: string): string {
   return cleaned ? cleaned.slice(0, 120) : 'Untitled Lecture';
 }
 
-function decodeXmlEntities(xml: string): string {
-  return xml
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
-}
-
-async function extractDocxText(rawBytes: Buffer): Promise<string> {
-  const { default: JSZip } = await import('jszip');
-  const zip = await JSZip.loadAsync(rawBytes);
-  const docEntry = zip.file('word/document.xml');
-  if (!docEntry) {
-    throw new Error('Missing word/document.xml');
-  }
-  const xml = await docEntry.async('text');
-  const blocks: string[] = [];
-
-  // Extract body children in order: paragraphs (<w:p>) and tables (<w:tbl>)
-  const bodyMatch = /<w:body>([\s\S]*?)<\/w:body>/.exec(xml);
-  const bodyXml = bodyMatch ? bodyMatch[1] : xml;
-  const topRegex = /<w:tbl\b[\s\S]*?<\/w:tbl>|<w:p\b[\s\S]*?<\/w:p>/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = topRegex.exec(bodyXml)) !== null) {
-    const chunk = match[0];
-    if (chunk.startsWith('<w:p')) {
-      const styleMatch = /<w:pStyle\s+w:val="([^"]+)"/.exec(chunk);
-      const isHeading = Boolean(styleMatch && /heading/i.test(styleMatch[1]));
-      const texts = Array.from(chunk.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)).map((m) =>
-        decodeXmlEntities(m[1]),
-      );
-      const line = texts.join('').replace(/\s+/g, ' ').trim();
-      if (line) {
-        blocks.push(isHeading ? `## ${line}` : line);
-      }
-    } else if (chunk.startsWith('<w:tbl')) {
-      const rows = chunk.match(/<w:tr\b[\s\S]*?<\/w:tr>/g) || [];
-      for (const row of rows) {
-        const cells = row.match(/<w:tc\b[\s\S]*?<\/w:tc>/g) || [];
-        const cellTexts = cells.map((cell) => {
-          const texts = Array.from(cell.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)).map(
-            (m) => decodeXmlEntities(m[1]),
-          );
-          return texts.join('').replace(/\s+/g, ' ').trim();
-        });
-        if (cellTexts.some(Boolean)) {
-          blocks.push(cellTexts.join(' | '));
-        }
-      }
-    }
-  }
-
-  return blocks.join('\n\n').trim();
+function isZipSignature(rawBytes: Buffer): boolean {
+  return rawBytes.length >= 4 && rawBytes.readUInt32BE(0) === 0x504b0304;
 }
 
 function extractLegacyDoc(rawBytes: Buffer): string {
@@ -131,17 +58,87 @@ function extractLegacyDoc(rawBytes: Buffer): string {
   return cleaned;
 }
 
+function buildTextResult(params: {
+  filename: string;
+  sizeBytes: number;
+  extracted: string;
+  pageCount?: number;
+  pagesWithText?: number;
+  ocrPagesUsed?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  modelUsed?: string;
+  shortNote?: boolean;
+}) {
+  const pageCount = params.pageCount ?? 1;
+  const pagesWithText = params.pagesWithText ?? 1;
+  const ocrPagesUsed = params.ocrPagesUsed ?? 0;
+
+  if (params.shortNote) {
+    const wordCount = (params.extracted.match(/\S+/g) || []).length;
+    const isLowText = wordCount < 15 || params.extracted.length < 80;
+    return {
+      filename: params.filename,
+      file_size_bytes: params.sizeBytes,
+      page_count: pageCount,
+      pages_with_text: pagesWithText,
+      ocr_pages_used: ocrPagesUsed,
+      word_count: wordCount,
+      is_low_text: isLowText,
+      warning: isLowText
+        ? 'Very little text was found in this file. Please paste additional lecture notes before generating a summary.'
+        : null,
+      extracted_text: params.extracted,
+      suggested_title: suggestTitle(params.filename),
+      ...(params.promptTokens !== undefined ? { _usage_prompt_tokens: params.promptTokens } : {}),
+      ...(params.completionTokens !== undefined
+        ? { _usage_completion_tokens: params.completionTokens }
+        : {}),
+      ...(params.modelUsed ? { _usage_model: params.modelUsed } : {}),
+    };
+  }
+
+  const { wordCount, isLowText, warning } = analyzeTextDensity(
+    params.extracted,
+    pageCount,
+    pagesWithText,
+  );
+  return {
+    filename: params.filename,
+    file_size_bytes: params.sizeBytes,
+    page_count: pageCount,
+    pages_with_text: pagesWithText,
+    ocr_pages_used: ocrPagesUsed,
+    word_count: wordCount,
+    is_low_text: isLowText,
+    warning,
+    extracted_text: params.extracted,
+    suggested_title: suggestTitle(params.filename),
+    ...(params.promptTokens !== undefined ? { _usage_prompt_tokens: params.promptTokens } : {}),
+    ...(params.completionTokens !== undefined
+      ? { _usage_completion_tokens: params.completionTokens }
+      : {}),
+    ...(params.modelUsed ? { _usage_model: params.modelUsed } : {}),
+  };
+}
+
 export async function extractLectureFile(file: {
   originalname: string;
+  mimetype?: string;
   buffer: Buffer;
 }) {
   const filename = file.originalname || 'lecture.txt';
   const ext = path.extname(filename).toLowerCase();
-  if (!ALLOWED_DOC_EXTENSIONS.has(ext)) {
+  const cleanExt = ext.replace(/^\./, '');
+  const contentType = (file.mimetype || '').toLowerCase().split(';')[0].trim();
+  const isImage =
+    contentType !== 'image/svg+xml' && (IMAGE_EXT_SET.has(cleanExt) || contentType.startsWith('image/'));
+
+  if (!isImage && !isSupportedDocumentExt(cleanExt)) {
     throw new ServiceError(
       400,
       'Unsupported file type',
-      'Supported lecture file formats: .pdf, .docx, .doc, and .txt.',
+      'Supported lecture formats: PDF, Word (.docx, .doc), PowerPoint (.pptx), Excel (.xlsx), OpenDocument (.odt, .odp), RTF, HTML, Markdown, CSV, JSON, XML, TXT, images (PNG, JPG, WebP, GIF, BMP, TIFF, HEIC), and audio recordings.',
     );
   }
 
@@ -155,31 +152,70 @@ export async function extractLectureFile(file: {
     throw new ServiceError(413, 'File too large', 'Maximum allowed file size is 25 MB.');
   }
 
-  if (ext === '.txt') {
-    const text = rawBytes.toString('utf8').trim();
-    if (!text) {
-      throw new ServiceError(400, 'No readable text', 'The text file contains no readable content.');
+  // Image OCR via server-side Gemini Vision
+  if (isImage) {
+    const mimeType =
+      IMAGE_MIME_MAP[cleanExt] ||
+      (contentType.startsWith('image/') && contentType !== 'image/svg+xml'
+        ? contentType
+        : 'image/jpeg');
+    const ocr = await extractTextFromImageWithGemini(rawBytes, mimeType);
+    if (!ocr.extractedText || ocr.extractedText.replace(/\s+/g, '').length < 5) {
+      throw new ServiceError(
+        422,
+        'No readable text in image',
+        'No readable lecture text was detected in this image. Please upload a clearer, well-lit photo or screenshot.',
+      );
     }
-    const wordCount = (text.match(/\S+/g) || []).length;
-    const isLowText = wordCount < 15 || text.length < 80;
-    return {
+    return buildTextResult({
       filename,
-      file_size_bytes: sizeBytes,
-      page_count: 1,
-      pages_with_text: 1,
-      ocr_pages_used: 0,
-      word_count: wordCount,
-      is_low_text: isLowText,
-      warning: isLowText
-        ? 'Very little text was found in this file. Please paste additional lecture notes before generating a summary.'
-        : null,
-      extracted_text: text,
-      suggested_title: suggestTitle(filename),
-    };
+      sizeBytes,
+      extracted: ocr.extractedText,
+      pageCount: 1,
+      pagesWithText: 1,
+      ocrPagesUsed: 1,
+      promptTokens: ocr.promptTokens,
+      completionTokens: ocr.completionTokens,
+      modelUsed: ocr.modelUsed,
+      shortNote: true,
+    });
   }
 
-  if (ext === '.docx') {
-    if (rawBytes.length < 4 || rawBytes.readUInt32BE(0) !== 0x504b0304) {
+  // Plain-text formats (.txt, .md, .markdown, .csv, .tsv, .json, .xml, .log, .yaml, .yml)
+  if (isPlainTextExt(cleanExt)) {
+    const text = extractPlainText(rawBytes.toString('utf8'));
+    if (!text) {
+      throw new ServiceError(400, 'No readable text', 'The file contains no readable text content.');
+    }
+    return buildTextResult({ filename, sizeBytes, extracted: text, shortNote: true });
+  }
+
+  if (cleanExt === 'html' || cleanExt === 'htm') {
+    const text = extractHtmlText(rawBytes.toString('utf8'));
+    if (!text) {
+      throw new ServiceError(
+        422,
+        'No readable text in HTML',
+        'The HTML file contains no readable lecture content.',
+      );
+    }
+    return buildTextResult({ filename, sizeBytes, extracted: text, shortNote: true });
+  }
+
+  if (cleanExt === 'rtf') {
+    const text = extractRtfText(rawBytes.toString('utf8'));
+    if (!text) {
+      throw new ServiceError(
+        422,
+        'No readable text in RTF',
+        'The RTF file contains no readable lecture content.',
+      );
+    }
+    return buildTextResult({ filename, sizeBytes, extracted: text, shortNote: true });
+  }
+
+  if (cleanExt === 'docx') {
+    if (!isZipSignature(rawBytes)) {
       throw new ServiceError(
         400,
         'Invalid DOCX file',
@@ -188,7 +224,9 @@ export async function extractLectureFile(file: {
     }
     let extracted = '';
     try {
-      extracted = await extractDocxText(rawBytes);
+      const { default: JSZip } = await import('jszip');
+      const zip = await JSZip.loadAsync(rawBytes);
+      extracted = await extractDocxFromZip(zip);
     } catch (err) {
       throw new ServiceError(
         400,
@@ -203,36 +241,115 @@ export async function extractLectureFile(file: {
         'This Word document contains no extractable paragraphs or tables.',
       );
     }
-    const { wordCount, isLowText, warning } = analyzeTextDensity(extracted, 1, 1);
-    return {
-      filename,
-      file_size_bytes: sizeBytes,
-      page_count: 1,
-      pages_with_text: 1,
-      ocr_pages_used: 0,
-      word_count: wordCount,
-      is_low_text: isLowText,
-      warning,
-      extracted_text: extracted,
-      suggested_title: suggestTitle(filename),
-    };
+    return buildTextResult({ filename, sizeBytes, extracted });
   }
 
-  if (ext === '.doc') {
+  if (cleanExt === 'pptx') {
+    if (!isZipSignature(rawBytes)) {
+      throw new ServiceError(
+        400,
+        'Invalid PPTX file',
+        'File signature does not match a valid .pptx presentation.',
+      );
+    }
+    try {
+      const { default: JSZip } = await import('jszip');
+      const zip = await JSZip.loadAsync(rawBytes);
+      const result = await extractPptxFromZip(zip);
+      if (!result.text) {
+        throw new ServiceError(
+          422,
+          'No text found in PPTX',
+          'This PowerPoint deck contains no extractable slide text. If slides are images, upload screenshots or paste the notes.',
+        );
+      }
+      return buildTextResult({
+        filename,
+        sizeBytes,
+        extracted: result.text,
+        pageCount: result.slideCount,
+        pagesWithText: result.slidesWithText,
+      });
+    } catch (err) {
+      if (err instanceof ServiceError) throw err;
+      throw new ServiceError(
+        400,
+        'Invalid PPTX file',
+        `Could not read PowerPoint presentation: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  if (cleanExt === 'odt' || cleanExt === 'odp') {
+    if (!isZipSignature(rawBytes)) {
+      throw new ServiceError(
+        400,
+        `Invalid ${cleanExt.toUpperCase()} file`,
+        `File signature does not match a valid .${cleanExt} document.`,
+      );
+    }
+    try {
+      const { default: JSZip } = await import('jszip');
+      const zip = await JSZip.loadAsync(rawBytes);
+      const extracted = await extractOpenDocumentFromZip(zip);
+      if (!extracted) {
+        throw new ServiceError(
+          422,
+          `No text found in ${cleanExt.toUpperCase()}`,
+          'This OpenDocument file contains no extractable text.',
+        );
+      }
+      return buildTextResult({ filename, sizeBytes, extracted });
+    } catch (err) {
+      if (err instanceof ServiceError) throw err;
+      throw new ServiceError(
+        400,
+        `Invalid ${cleanExt.toUpperCase()} file`,
+        `Could not read OpenDocument file: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  if (cleanExt === 'xlsx') {
+    if (!isZipSignature(rawBytes)) {
+      throw new ServiceError(
+        400,
+        'Invalid XLSX file',
+        'File signature does not match a valid .xlsx workbook.',
+      );
+    }
+    try {
+      const { default: JSZip } = await import('jszip');
+      const zip = await JSZip.loadAsync(rawBytes);
+      const result = await extractXlsxFromZip(zip);
+      if (!result.text) {
+        throw new ServiceError(
+          422,
+          'No text found in XLSX',
+          'This Excel workbook contains no readable cells.',
+        );
+      }
+      return buildTextResult({
+        filename,
+        sizeBytes,
+        extracted: result.text,
+        pageCount: result.sheetCount,
+        pagesWithText: result.sheetsWithText,
+        shortNote: true,
+      });
+    } catch (err) {
+      if (err instanceof ServiceError) throw err;
+      throw new ServiceError(
+        400,
+        'Invalid XLSX file',
+        `Could not read Excel workbook: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  if (cleanExt === 'doc') {
     const extracted = extractLegacyDoc(rawBytes);
-    const { wordCount, isLowText, warning } = analyzeTextDensity(extracted, 1, 1);
-    return {
-      filename,
-      file_size_bytes: sizeBytes,
-      page_count: 1,
-      pages_with_text: 1,
-      ocr_pages_used: 0,
-      word_count: wordCount,
-      is_low_text: isLowText,
-      warning,
-      extracted_text: extracted,
-      suggested_title: suggestTitle(filename),
-    };
+    return buildTextResult({ filename, sizeBytes, extracted });
   }
 
   // PDF validation and extraction
@@ -283,23 +400,17 @@ export async function extractLectureFile(file: {
     throw new ServiceError(
       422,
       'No selectable text found in PDF',
-      'This PDF appears to be scanned images and no readable text could be extracted. Please paste lecture text directly or upload a text-based PDF/DOCX.',
+      'This PDF appears to be scanned images and no readable text could be extracted. Please upload page screenshots as images (for OCR), paste lecture text directly, or upload a text-based PDF/DOCX.',
     );
   }
 
-  const { wordCount, isLowText, warning } = analyzeTextDensity(assembled, pageCount, pagesWithText);
-  return {
+  return buildTextResult({
     filename,
-    file_size_bytes: sizeBytes,
-    page_count: pageCount,
-    pages_with_text: pagesWithText,
-    ocr_pages_used: 0,
-    word_count: wordCount,
-    is_low_text: isLowText,
-    warning,
-    extracted_text: assembled,
-    suggested_title: suggestTitle(filename),
-  };
+    sizeBytes,
+    extracted: assembled,
+    pageCount,
+    pagesWithText,
+  });
 }
 
 export async function validateOptionalAudio(file: {
@@ -309,8 +420,9 @@ export async function validateOptionalAudio(file: {
 }) {
   const filename = file.originalname || 'audio.mp3';
   const ext = path.extname(filename).toLowerCase();
+  const cleanExt = ext.replace(/^\./, '');
   const contentType = (file.mimetype || '').toLowerCase();
-  if (!ALLOWED_AUDIO_EXTENSIONS.has(ext) && !contentType.startsWith('audio/')) {
+  if (!AUDIO_EXT_SET.has(cleanExt) && !contentType.startsWith('audio/')) {
     throw new ServiceError(
       400,
       'Unsupported audio format',
@@ -326,7 +438,6 @@ export async function validateOptionalAudio(file: {
     throw new ServiceError(413, 'Audio file too large', 'Maximum audio size is 50 MB.');
   }
 
-  const cleanExt = ext.replace(/^\./, '');
   const mimeType =
     AUDIO_MIME_MAP[cleanExt] ||
     (contentType.startsWith('audio/') ? contentType.split(';')[0].trim() : 'audio/mpeg');

@@ -1,6 +1,6 @@
 # LectureMind
 
-**AI-Powered Multilingual Lecture Summarization & Sinhala–Tamil Study Revision System**
+**Multilingual Lecture Summarization and Sinhala–Tamil Communication Support System**
 
 ---
 
@@ -11,6 +11,8 @@
 - **Department:** Department of ICT
 - **Faculty:** Faculty of Technological Studies
 - **University:** University of Vavuniya
+- **Live Application:** https://lecture-mind-kappa.vercel.app/
+- **GitHub Repository:** https://github.com/AG-Rizna/LectureMind
 
 *(Optional Project Logo / Visual: LectureMind Violet-Indigo → Royal Blue → Emerald-Mint Brand Mark)*
 

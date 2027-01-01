@@ -1,13 +1,14 @@
 # LectureMind
 
-**AI-Powered Multilingual Lecture Summarization & Sinhala–Tamil Study Revision System**
+**Multilingual Lecture Summarization and Sinhala–Tamil Communication Support System**
 
 LectureMind helps university undergraduates—especially Tamil- and Sinhala-speaking students studying in English-medium programs—turn lecture materials into clear, structured summaries, grounded trilingual glossaries, and exam-ready revision kits.
 
 - **Course:** TICT3153 – Software Project
 - **Author:** A.G.Rizna (`2022/ICTS/75`)
 - **Affiliation:** Department of ICT, Faculty of Technological Studies, University of Vavuniya
-- **Live Demo:** https://lecture-mind-kappa.vercel.app
+- **Live Demo:** https://lecture-mind-kappa.vercel.app/
+- **GitHub Repository:** https://github.com/AG-Rizna/LectureMind
 
 ---
 
@@ -83,8 +84,8 @@ LectureMind helps university undergraduates—especially Tamil- and Sinhala-spea
 ### Installation
 
 ```bash
-git clone <your-repo-url>
-cd <repo-folder>
+git clone https://github.com/AG-Rizna/LectureMind.git
+cd LectureMind
 npm install
 ```
 

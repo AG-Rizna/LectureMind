@@ -1719,12 +1719,12 @@ async function generateJson(systemPrompt, userPrompt, schema, deadlineMs, maxOut
 }
 function languageStyleGuidance(targetLanguage) {
   if (targetLanguage === "Tamil") {
-    return "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, natural, grammatically accurate academic Tamil (valid Tamil Unicode ONLY \u2014 NEVER return English sentences, and NEVER mix Bengali, Hindi, or Sinhala characters). Keep essential English technical terms ONLY inside parentheses on first mention (e.g., \u0BA4\u0BB0\u0BB5\u0BC1\u0BA4\u0BCD\u0BA4\u0BB3 \u0B87\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Database Normalization)). Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.";
+    return "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, natural, grammatically accurate academic Tamil (valid Tamil Unicode ONLY \u2014 NEVER return English sentences, and NEVER mix Bengali, Hindi, or Sinhala characters). Translate the EXACT meaning of every definition, process step, comparison, cause-effect link, and example faithfully without distorting or omitting key facts. Keep essential English technical terms ONLY inside parentheses on first mention (e.g., \u0BA4\u0BB0\u0BB5\u0BC1\u0BA4\u0BCD\u0BA4\u0BB3 \u0B87\u0BAF\u0BB2\u0BCD\u0BAA\u0BBE\u0B95\u0BCD\u0B95\u0BAE\u0BCD (Database Normalization)). Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.";
   }
   if (targetLanguage === "Sinhala") {
-    return "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, natural, grammatically accurate academic Sinhala (valid Sinhala Unicode ONLY \u2014 NEVER return English sentences, and NEVER mix Tamil, Bengali, or Hindi characters). Keep essential English technical terms ONLY inside parentheses on first mention (e.g., \u0DAF\u0DAD\u0DCA\u0DAD \u0DC3\u0DB8\u0DD4\u0DAF\u0DCF\u0DBA \u0DC3\u0DCF\u0DB8\u0DCF\u0DB1\u0DCA\u200D\u0DBA\u0D9A\u0DBB\u0DAB\u0DBA (Database Normalization)). Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.";
+    return "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in clear, natural, grammatically accurate academic Sinhala (valid Sinhala Unicode ONLY \u2014 NEVER return English sentences, and NEVER mix Tamil, Bengali, or Hindi characters). Translate the EXACT meaning of every definition, process step, comparison, cause-effect link, and example faithfully without distorting or omitting key facts. Keep essential English technical terms ONLY inside parentheses on first mention (e.g., \u0DAF\u0DAD\u0DCA\u0DAD \u0DC3\u0DB8\u0DD4\u0DAF\u0DCF\u0DBA \u0DC3\u0DCF\u0DB8\u0DCF\u0DB1\u0DCA\u200D\u0DBA\u0D9A\u0DBB\u0DAB\u0DBA (Database Normalization)). Preserve all mathematical formulas, equations, code snippets, symbols, and numerical examples verbatim.";
   }
-  return "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in Simple English ONLY (Latin English alphabet \u2014 NEVER return Tamil or Sinhala script sentences). Use clear, direct, student-friendly academic English sentences that explain complex ideas simply without losing technical precision. Preserve all technical terms, mathematical formulas, equations, symbols, and concrete examples from the lecture verbatim.";
+  return "CRITICAL: Write BOTH 'summary_text' (every heading, subheading, paragraph, and bullet) AND EVERY item in 'key_points' in Simple English ONLY (Latin English alphabet \u2014 NEVER return Tamil or Sinhala script sentences). Use clear, direct, student-friendly academic English sentences that preserve the EXACT meaning of every definition, process step, comparison, and example without losing technical precision. Preserve all technical terms, mathematical formulas, equations, symbols, and concrete examples from the lecture verbatim.";
 }
 async function generateStructuredSummary(params) {
   const { lectureText, sourceLanguage, targetLanguage, summaryLength, includeGlossary } = params;
@@ -1746,7 +1746,8 @@ LECTURE_CONTENT:
 ${chunk}`,
           CHUNK_EXTRACT_JSON_SCHEMA,
           deadlineMs,
-          1400
+          1400,
+          true
         )
       )
     );
@@ -1856,10 +1857,10 @@ async function translateSummaryToLanguage(params) {
   const langGuidance = languageStyleGuidance(targetLanguage);
   const isIndicTarget = targetLanguage === "Tamil" || targetLanguage === "Sinhala";
   const maxTokens = isIndicTarget ? 4800 : 3400;
-  const baseSystemPrompt = `You are LectureMind's multilingual academic translator. Translate the provided structured lecture summary and EVERY exam revision key point accurately into ${targetLanguage}.
+  const baseSystemPrompt = `You are LectureMind's multilingual academic translator. Translate the provided structured lecture summary and EVERY exam revision key point accurately into ${targetLanguage} without dropping facts or altering technical meaning.
 1. ${langGuidance}
 2. Preserve the EXACT Markdown structure with real newlines (\\n): every '## ' heading on its own line, every numbered or '- ' bullet point on its own line, plus bold terms and formulas.
-3. Translate EVERY item in 'key_points' into the same target language \u2014 keep the exact same number of points.
+3. Translate EVERY item in 'key_points' into the same target language \u2014 keep the exact same number of points and faithful meaning.
 4. Return strict valid JSON ONLY with keys: summary_text (string), key_points (array of strings).`;
   const cleanedSummary = String(summaryText || "").trim();
   const fallbackBody = cleanedSummary.length >= 40 ? cleanedSummary : String(sourceText || "").slice(0, 12e3).trim();
@@ -2095,6 +2096,129 @@ async function transcribeAudioWithGemini(audioBytes, mimeType) {
     message: `Audio validated, but transcription could not complete: ${finalMsg}`
   };
 }
+async function extractTextFromImageWithGemini(imageBytes, mimeType) {
+  const { provider } = getActiveProviderInfo();
+  if (provider === "demo") {
+    throw new ServiceError(
+      503,
+      "Image OCR unavailable",
+      "Image text extraction requires GEMINI_API_KEY to be configured on the server."
+    );
+  }
+  const ai = getAiClient();
+  const isVercel = Boolean("1");
+  const deadlineMs = Date.now() + (isVercel ? 48e3 : 9e4);
+  const imageBase64 = imageBytes.toString("base64");
+  const promptText = "Extract ALL readable lecture text from this image accurately, whether printed, typed, slide-based, whiteboard, or handwritten. Preserve the original language(s) (Tamil, Sinhala, and/or English) exactly without translating or summarizing. Keep headings, bullet points, numbered lists, formulas, labels, and tables neatly structured as plain text or simple Markdown. Return ONLY the extracted text without introductory phrases or commentary. If there is no readable text, return an empty string.";
+  const candidateModels = [PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL];
+  let lastError = null;
+  let sawDailyQuota = false;
+  let sawRateLimit = false;
+  let sawTimeout = false;
+  for (let i = 0; i < candidateModels.length; i++) {
+    const activeModel = candidateModels[i];
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs < 5e3) {
+      sawTimeout = true;
+      break;
+    }
+    const perCallTimeoutMs = Math.max(
+      5e3,
+      Math.min(remainingMs - 1e3, isVercel ? 26e3 : 5e4)
+    );
+    try {
+      const interaction = await ai.interactions.create(
+        {
+          model: activeModel,
+          input: [
+            {
+              type: "image",
+              data: imageBase64,
+              mime_type: mimeType
+            },
+            {
+              type: "text",
+              text: promptText
+            }
+          ],
+          generation_config: {
+            thinking_level: "minimal",
+            max_output_tokens: 4096
+          },
+          store: false
+        },
+        {
+          timeout: perCallTimeoutMs,
+          maxRetries: 0
+        }
+      );
+      const extractedText = (interaction.output_text || "").trim();
+      const usage = interaction.usage;
+      const promptTokens = Number(
+        usage?.total_input_tokens ?? usage?.input_tokens ?? Math.max(100, Math.floor(imageBytes.length / 600))
+      );
+      const completionTokens = Number(
+        usage?.total_output_tokens ?? usage?.output_tokens ?? Math.max(10, Math.floor(extractedText.length / 4))
+      );
+      return {
+        extractedText,
+        modelUsed: activeModel,
+        promptTokens,
+        completionTokens
+      };
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      const status = typeof err?.status === "number" ? err.status : 500;
+      const isDailyQuota = status === 429 && /per day|daily|requests per day/i.test(message);
+      const isRateLimit = status === 429 || /rate limit|resource exhausted|too many requests/i.test(message);
+      const isTimeout = /timed? out|timeout|aborted/i.test(message);
+      if (isDailyQuota) {
+        sawDailyQuota = true;
+        continue;
+      }
+      if (isRateLimit) {
+        sawRateLimit = true;
+        continue;
+      }
+      if (isTimeout) {
+        sawTimeout = true;
+        continue;
+      }
+      if (status >= 500 && i < candidateModels.length - 1) {
+        continue;
+      }
+      break;
+    }
+  }
+  if (sawDailyQuota && !sawRateLimit) {
+    throw new ServiceError(
+      429,
+      "Daily OCR quota reached",
+      "Daily Gemini API quota reached for image text extraction. Please try again after the quota resets or paste the notes directly."
+    );
+  }
+  if (sawRateLimit) {
+    throw new ServiceError(
+      429,
+      "Temporary OCR rate limit",
+      "Image text extraction is temporarily rate limited. Please wait a moment and retry."
+    );
+  }
+  if (sawTimeout) {
+    throw new ServiceError(
+      504,
+      "Image OCR timed out",
+      "Reading this image took too long. Please try a smaller or clearer image."
+    );
+  }
+  const finalMsg = lastError instanceof Error ? lastError.message : String(lastError || "Unknown error");
+  throw new ServiceError(
+    502,
+    "Image text extraction failed",
+    `Could not read text from this image: ${finalMsg}`
+  );
+}
 var SUMMARY_JSON_SCHEMA, PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, TRANSLATE_JSON_SCHEMA, CHUNK_EXTRACT_JSON_SCHEMA, MAX_PARALLEL_CHUNKS, ServiceError, cachedAi, cachedAudioAi;
 var init_aiService = __esm({
   "server/aiService.ts"() {
@@ -2155,19 +2279,135 @@ var init_aiService = __esm({
   }
 });
 
-// server/documentExtractor.ts
-import path from "node:path";
-function suggestTitle(filename) {
-  const stem = path.basename(filename, path.extname(filename));
-  const cleaned = stem.replace(/[_-]+/g, " ").trim();
-  return cleaned ? cleaned.slice(0, 120) : "Untitled Lecture";
+// src/constants/fileTypes.ts
+function isSupportedDocumentExt(ext) {
+  return DOCUMENT_EXT_SET.has(ext.toLowerCase().replace(/^\./, ""));
 }
-function decodeXmlEntities(xml) {
-  return xml.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+function isPlainTextExt(ext) {
+  return PLAIN_TEXT_EXT_SET.has(ext.toLowerCase().replace(/^\./, ""));
 }
-async function extractDocxText(rawBytes) {
-  const { default: JSZip } = await import("jszip");
-  const zip = await JSZip.loadAsync(rawBytes);
+var PLAIN_TEXT_EXTS, MARKUP_EXTS, OFFICE_ZIP_EXTS, DOCUMENT_EXTS, IMAGE_EXTS, AUDIO_EXTS, IMAGE_MIME_MAP, AUDIO_MIME_MAP, DOCUMENT_EXT_SET, PLAIN_TEXT_EXT_SET, IMAGE_EXT_SET, AUDIO_EXT_SET, LECTURE_ACCEPT_ATTR, AUDIO_ACCEPT_ATTR;
+var init_fileTypes = __esm({
+  "src/constants/fileTypes.ts"() {
+    PLAIN_TEXT_EXTS = [
+      "txt",
+      "md",
+      "markdown",
+      "csv",
+      "tsv",
+      "json",
+      "xml",
+      "log",
+      "yaml",
+      "yml"
+    ];
+    MARKUP_EXTS = ["html", "htm", "rtf"];
+    OFFICE_ZIP_EXTS = ["docx", "pptx", "odt", "odp", "xlsx"];
+    DOCUMENT_EXTS = [
+      "pdf",
+      "doc",
+      ...OFFICE_ZIP_EXTS,
+      ...MARKUP_EXTS,
+      ...PLAIN_TEXT_EXTS
+    ];
+    IMAGE_EXTS = [
+      "png",
+      "jpg",
+      "jpeg",
+      "webp",
+      "gif",
+      "bmp",
+      "tif",
+      "tiff",
+      "heic",
+      "heif"
+    ];
+    AUDIO_EXTS = [
+      "mp3",
+      "wav",
+      "m4a",
+      "ogg",
+      "oga",
+      "opus",
+      "aac",
+      "flac",
+      "webm",
+      "weba",
+      "aiff",
+      "aif",
+      "mp4",
+      "mpeg",
+      "mpga",
+      "amr",
+      "3gp"
+    ];
+    IMAGE_MIME_MAP = {
+      png: "image/png",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      webp: "image/webp",
+      gif: "image/gif",
+      bmp: "image/bmp",
+      tif: "image/tiff",
+      tiff: "image/tiff",
+      heic: "image/heic",
+      heif: "image/heif"
+    };
+    AUDIO_MIME_MAP = {
+      mp3: "audio/mpeg",
+      mpeg: "audio/mpeg",
+      mpga: "audio/mpeg",
+      wav: "audio/wav",
+      m4a: "audio/mp4",
+      mp4: "audio/mp4",
+      ogg: "audio/ogg",
+      oga: "audio/ogg",
+      opus: "audio/ogg",
+      aac: "audio/aac",
+      flac: "audio/flac",
+      webm: "audio/webm",
+      weba: "audio/webm",
+      aiff: "audio/aiff",
+      aif: "audio/aiff",
+      amr: "audio/amr",
+      "3gp": "audio/3gpp"
+    };
+    DOCUMENT_EXT_SET = new Set(DOCUMENT_EXTS);
+    PLAIN_TEXT_EXT_SET = new Set(PLAIN_TEXT_EXTS);
+    IMAGE_EXT_SET = new Set(IMAGE_EXTS);
+    AUDIO_EXT_SET = new Set(AUDIO_EXTS);
+    LECTURE_ACCEPT_ATTR = [
+      ...DOCUMENT_EXTS.map((ext) => `.${ext}`),
+      ...IMAGE_EXTS.map((ext) => `.${ext}`),
+      "image/*",
+      ...AUDIO_EXTS.map((ext) => `.${ext}`),
+      "audio/*"
+    ].join(",");
+    AUDIO_ACCEPT_ATTR = [
+      ...AUDIO_EXTS.map((ext) => `.${ext}`),
+      "audio/*"
+    ].join(",");
+  }
+});
+
+// src/utils/officeTextParsers.ts
+function decodeXmlEntities(input) {
+  return input.replace(/&nbsp;/gi, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#x([0-9a-fA-F]+);/g, (_match, hex) => {
+    const code = Number.parseInt(hex, 16);
+    return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : "";
+  }).replace(/&#(\d+);/g, (_match, dec) => {
+    const code = Number.parseInt(dec, 10);
+    return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : "";
+  });
+}
+function stripXmlTags(xml) {
+  return xml.replace(/<[^>]+>/g, "");
+}
+function getNumericEntryIndex(filePath, pattern) {
+  const match = pattern.exec(filePath);
+  return match ? Number.parseInt(match[1], 10) : Number.MAX_SAFE_INTEGER;
+}
+async function extractDocxFromZip(zip) {
   const docEntry = zip.file("word/document.xml");
   if (!docEntry) {
     throw new Error("Missing word/document.xml");
@@ -2208,6 +2448,221 @@ async function extractDocxText(rawBytes) {
   }
   return blocks.join("\n\n").trim();
 }
+function extractDrawingMlParagraphs(xml) {
+  const paragraphs = [];
+  const pMatches = xml.match(/<a:p\b[\s\S]*?<\/a:p>/g) || [];
+  for (const p of pMatches) {
+    const runs = Array.from(p.matchAll(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g)).map(
+      (m) => decodeXmlEntities(m[1])
+    );
+    const line = runs.join("").replace(/\s+/g, " ").trim();
+    if (line) {
+      paragraphs.push(line);
+    }
+  }
+  return paragraphs;
+}
+async function extractPptxFromZip(zip) {
+  const slidePaths = Object.keys(zip.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name)).sort(
+    (a, b) => getNumericEntryIndex(a, /slide(\d+)\.xml$/i) - getNumericEntryIndex(b, /slide(\d+)\.xml$/i)
+  );
+  if (slidePaths.length === 0) {
+    throw new Error("Missing slides in PowerPoint presentation.");
+  }
+  const sections = [];
+  let slidesWithText = 0;
+  for (let i = 0; i < slidePaths.length; i++) {
+    const slidePath = slidePaths[i];
+    const slideNum = getNumericEntryIndex(slidePath, /slide(\d+)\.xml$/i);
+    const labelNum = Number.isFinite(slideNum) && slideNum !== Number.MAX_SAFE_INTEGER ? slideNum : i + 1;
+    const entry = zip.file(slidePath);
+    if (!entry) continue;
+    const slideXml = await entry.async("text");
+    const lines = extractDrawingMlParagraphs(slideXml);
+    const notesPath = `ppt/notesSlides/notesSlide${labelNum}.xml`;
+    const notesEntry = zip.file(notesPath);
+    if (notesEntry) {
+      const notesXml = await notesEntry.async("text");
+      const noteLines = extractDrawingMlParagraphs(notesXml).filter(
+        (ln) => ln !== String(labelNum)
+      );
+      if (noteLines.length > 0) {
+        lines.push(`Speaker notes: ${noteLines.join(" ")}`);
+      }
+    }
+    const slideBody = lines.join("\n").trim();
+    if (slideBody) {
+      sections.push(`--- Slide ${labelNum} ---
+${slideBody}`);
+      if (slideBody.replace(/\s+/g, "").length >= 10) {
+        slidesWithText += 1;
+      }
+    }
+  }
+  return {
+    text: sections.join("\n\n").trim(),
+    slideCount: slidePaths.length,
+    slidesWithText
+  };
+}
+async function extractOpenDocumentFromZip(zip) {
+  const entry = zip.file("content.xml");
+  if (!entry) {
+    throw new Error("Missing content.xml in OpenDocument file.");
+  }
+  const xml = await entry.async("text");
+  const normalized = xml.replace(/<text:line-break\s*\/>/g, "\n").replace(/<text:tab\s*\/>/g, "	").replace(/<text:s\s+text:c="(\d+)"\s*\/>/g, (_m, c) => " ".repeat(Math.min(16, Number(c) || 1))).replace(/<text:s\s*\/>/g, " ");
+  const blocks = [];
+  const blockRegex = /<text:(h|p)\b[\s\S]*?<\/text:\1>/g;
+  let match;
+  while ((match = blockRegex.exec(normalized)) !== null) {
+    const tag = match[1];
+    const inner = decodeXmlEntities(stripXmlTags(match[0])).replace(/[ \t]+/g, " ").trim();
+    if (inner) {
+      blocks.push(tag === "h" ? `## ${inner}` : inner);
+    }
+  }
+  return blocks.join("\n\n").trim();
+}
+async function extractXlsxFromZip(zip) {
+  const sharedStrings = [];
+  const sharedEntry = zip.file("xl/sharedStrings.xml");
+  if (sharedEntry) {
+    const ssXml = await sharedEntry.async("text");
+    const siMatches = ssXml.match(/<si\b[\s\S]*?<\/si>/g) || [];
+    for (const si of siMatches) {
+      const texts = Array.from(si.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)).map(
+        (m) => decodeXmlEntities(m[1])
+      );
+      sharedStrings.push(texts.join(""));
+    }
+  }
+  const sheetPaths = Object.keys(zip.files).filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(name)).sort(
+    (a, b) => getNumericEntryIndex(a, /sheet(\d+)\.xml$/i) - getNumericEntryIndex(b, /sheet(\d+)\.xml$/i)
+  );
+  if (sheetPaths.length === 0) {
+    throw new Error("Missing worksheets in Excel workbook.");
+  }
+  const sections = [];
+  let sheetsWithText = 0;
+  for (let i = 0; i < sheetPaths.length; i++) {
+    const sheetPath = sheetPaths[i];
+    const entry = zip.file(sheetPath);
+    if (!entry) continue;
+    const sheetXml = await entry.async("text");
+    const rows = sheetXml.match(/<row\b[\s\S]*?<\/row>/g) || [];
+    const lines = [];
+    for (const row of rows) {
+      const cells = row.match(/<c\b[\s\S]*?(?:\/>|<\/c>)/g) || [];
+      const rowValues = [];
+      for (const cell of cells) {
+        if (cell.endsWith("/>")) continue;
+        const typeMatch = /\bt="([^"]+)"/.exec(cell);
+        const cellType = typeMatch ? typeMatch[1] : "";
+        let val = "";
+        if (cellType === "inlineStr") {
+          const texts = Array.from(cell.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)).map(
+            (m) => decodeXmlEntities(m[1])
+          );
+          val = texts.join("");
+        } else {
+          const vMatch = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(cell);
+          const rawVal = vMatch ? decodeXmlEntities(vMatch[1]) : "";
+          if (cellType === "s") {
+            const idx = Number.parseInt(rawVal, 10);
+            val = Number.isFinite(idx) && sharedStrings[idx] !== void 0 ? sharedStrings[idx] : "";
+          } else if (cellType === "b") {
+            val = rawVal === "1" ? "TRUE" : "FALSE";
+          } else {
+            val = rawVal;
+          }
+        }
+        const cleaned = val.replace(/\s+/g, " ").trim();
+        if (cleaned) rowValues.push(cleaned);
+      }
+      if (rowValues.length > 0) {
+        lines.push(rowValues.join(" | "));
+      }
+    }
+    if (lines.length > 0) {
+      const label = sheetPaths.length > 1 ? `--- Sheet ${i + 1} ---
+` : "";
+      sections.push(`${label}${lines.join("\n")}`);
+      sheetsWithText += 1;
+    }
+  }
+  return {
+    text: sections.join("\n\n").trim(),
+    sheetCount: sheetPaths.length,
+    sheetsWithText
+  };
+}
+function extractHtmlText(html) {
+  const withoutHidden = html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<(script|style|noscript|svg|head)\b[\s\S]*?<\/\1>/gi, " ");
+  const withBreaks = withoutHidden.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(?:p|div|li|tr|h[1-6]|section|article|blockquote|pre|header|footer)>/gi, "\n").replace(/<\/(?:td|th)>/gi, " | ").replace(/<h[1-6][^>]*>/gi, "\n## ");
+  const stripped = decodeXmlEntities(withBreaks.replace(/<[^>]+>/g, ""));
+  return stripped.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").map((line) => line.replace(/[ \t]+/g, " ").trim()).filter((line, idx, arr) => line !== "" || idx > 0 && arr[idx - 1] !== "").join("\n").trim();
+}
+function extractRtfText(rtf) {
+  if (!rtf) return "";
+  let text2 = rtf;
+  const ignoredGroups = [
+    "fonttbl",
+    "colortbl",
+    "stylesheet",
+    "info",
+    "pict",
+    "object",
+    "xmlnstbl",
+    "expandedcolortbl",
+    "generator"
+  ];
+  for (const name of ignoredGroups) {
+    const startRe = new RegExp(`\\{\\\\${name}\\b`, "g");
+    let match;
+    while ((match = startRe.exec(text2)) !== null) {
+      let depth = 0;
+      let end = match.index;
+      for (; end < text2.length; end++) {
+        if (text2[end] === "{") depth += 1;
+        else if (text2[end] === "}") {
+          depth -= 1;
+          if (depth === 0) break;
+        }
+      }
+      if (depth === 0) {
+        text2 = text2.slice(0, match.index) + text2.slice(end + 1);
+        startRe.lastIndex = match.index;
+      } else {
+        break;
+      }
+    }
+  }
+  text2 = text2.replace(/\\par[d]?\b ?/g, "\n").replace(/\\line\b ?/g, "\n").replace(/\\tab\b ?/g, "	").replace(/\\u(-?\d+)\??/g, (_m, n) => {
+    let code = Number.parseInt(n, 10);
+    if (code < 0) code += 65536;
+    return Number.isFinite(code) && code > 0 ? String.fromCharCode(code) : "";
+  }).replace(/\\'([0-9a-fA-F]{2})/g, (_m, hex) => String.fromCharCode(Number.parseInt(hex, 16))).replace(/\\([{}\\])/g, "$1").replace(/\\\*\\[a-zA-Z]+[^;{}]*;?/g, "").replace(/\\[a-zA-Z]+-?\d* ?/g, "").replace(/[{}]/g, "");
+  return text2.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").map((line) => line.replace(/[ \t]+/g, " ").trim()).filter((line, idx, arr) => line !== "" || idx > 0 && arr[idx - 1] !== "").join("\n").trim();
+}
+function extractPlainText(raw) {
+  return raw.replace(/^\uFEFF/, "").replace(/\0/g, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+}
+var init_officeTextParsers = __esm({
+  "src/utils/officeTextParsers.ts"() {
+  }
+});
+
+// server/documentExtractor.ts
+import path from "node:path";
+function suggestTitle(filename) {
+  const stem = path.basename(filename, path.extname(filename));
+  const cleaned = stem.replace(/[_-]+/g, " ").trim();
+  return cleaned ? cleaned.slice(0, 120) : "Untitled Lecture";
+}
+function isZipSignature(rawBytes) {
+  return rawBytes.length >= 4 && rawBytes.readUInt32BE(0) === 1347093252;
+}
 function extractLegacyDoc(rawBytes) {
   const text2 = rawBytes.toString("utf16le");
   const utf16Matches = text2.match(/[\x20-\x7e\r\n\t]{12,}/g) || [];
@@ -2227,14 +2682,61 @@ function extractLegacyDoc(rawBytes) {
   }
   return cleaned;
 }
+function buildTextResult(params) {
+  const pageCount = params.pageCount ?? 1;
+  const pagesWithText = params.pagesWithText ?? 1;
+  const ocrPagesUsed = params.ocrPagesUsed ?? 0;
+  if (params.shortNote) {
+    const wordCount2 = (params.extracted.match(/\S+/g) || []).length;
+    const isLowText2 = wordCount2 < 15 || params.extracted.length < 80;
+    return {
+      filename: params.filename,
+      file_size_bytes: params.sizeBytes,
+      page_count: pageCount,
+      pages_with_text: pagesWithText,
+      ocr_pages_used: ocrPagesUsed,
+      word_count: wordCount2,
+      is_low_text: isLowText2,
+      warning: isLowText2 ? "Very little text was found in this file. Please paste additional lecture notes before generating a summary." : null,
+      extracted_text: params.extracted,
+      suggested_title: suggestTitle(params.filename),
+      ...params.promptTokens !== void 0 ? { _usage_prompt_tokens: params.promptTokens } : {},
+      ...params.completionTokens !== void 0 ? { _usage_completion_tokens: params.completionTokens } : {},
+      ...params.modelUsed ? { _usage_model: params.modelUsed } : {}
+    };
+  }
+  const { wordCount, isLowText, warning } = analyzeTextDensity(
+    params.extracted,
+    pageCount,
+    pagesWithText
+  );
+  return {
+    filename: params.filename,
+    file_size_bytes: params.sizeBytes,
+    page_count: pageCount,
+    pages_with_text: pagesWithText,
+    ocr_pages_used: ocrPagesUsed,
+    word_count: wordCount,
+    is_low_text: isLowText,
+    warning,
+    extracted_text: params.extracted,
+    suggested_title: suggestTitle(params.filename),
+    ...params.promptTokens !== void 0 ? { _usage_prompt_tokens: params.promptTokens } : {},
+    ...params.completionTokens !== void 0 ? { _usage_completion_tokens: params.completionTokens } : {},
+    ...params.modelUsed ? { _usage_model: params.modelUsed } : {}
+  };
+}
 async function extractLectureFile(file) {
   const filename = file.originalname || "lecture.txt";
   const ext = path.extname(filename).toLowerCase();
-  if (!ALLOWED_DOC_EXTENSIONS.has(ext)) {
+  const cleanExt = ext.replace(/^\./, "");
+  const contentType = (file.mimetype || "").toLowerCase().split(";")[0].trim();
+  const isImage = contentType !== "image/svg+xml" && (IMAGE_EXT_SET.has(cleanExt) || contentType.startsWith("image/"));
+  if (!isImage && !isSupportedDocumentExt(cleanExt)) {
     throw new ServiceError(
       400,
       "Unsupported file type",
-      "Supported lecture file formats: .pdf, .docx, .doc, and .txt."
+      "Supported lecture formats: PDF, Word (.docx, .doc), PowerPoint (.pptx), Excel (.xlsx), OpenDocument (.odt, .odp), RTF, HTML, Markdown, CSV, JSON, XML, TXT, images (PNG, JPG, WebP, GIF, BMP, TIFF, HEIC), and audio recordings."
     );
   }
   const rawBytes = file.buffer;
@@ -2246,28 +2748,60 @@ async function extractLectureFile(file) {
   if (sizeBytes > maxBytes) {
     throw new ServiceError(413, "File too large", "Maximum allowed file size is 25 MB.");
   }
-  if (ext === ".txt") {
-    const text2 = rawBytes.toString("utf8").trim();
-    if (!text2) {
-      throw new ServiceError(400, "No readable text", "The text file contains no readable content.");
+  if (isImage) {
+    const mimeType = IMAGE_MIME_MAP[cleanExt] || (contentType.startsWith("image/") && contentType !== "image/svg+xml" ? contentType : "image/jpeg");
+    const ocr = await extractTextFromImageWithGemini(rawBytes, mimeType);
+    if (!ocr.extractedText || ocr.extractedText.replace(/\s+/g, "").length < 5) {
+      throw new ServiceError(
+        422,
+        "No readable text in image",
+        "No readable lecture text was detected in this image. Please upload a clearer, well-lit photo or screenshot."
+      );
     }
-    const wordCount2 = (text2.match(/\S+/g) || []).length;
-    const isLowText2 = wordCount2 < 15 || text2.length < 80;
-    return {
+    return buildTextResult({
       filename,
-      file_size_bytes: sizeBytes,
-      page_count: 1,
-      pages_with_text: 1,
-      ocr_pages_used: 0,
-      word_count: wordCount2,
-      is_low_text: isLowText2,
-      warning: isLowText2 ? "Very little text was found in this file. Please paste additional lecture notes before generating a summary." : null,
-      extracted_text: text2,
-      suggested_title: suggestTitle(filename)
-    };
+      sizeBytes,
+      extracted: ocr.extractedText,
+      pageCount: 1,
+      pagesWithText: 1,
+      ocrPagesUsed: 1,
+      promptTokens: ocr.promptTokens,
+      completionTokens: ocr.completionTokens,
+      modelUsed: ocr.modelUsed,
+      shortNote: true
+    });
   }
-  if (ext === ".docx") {
-    if (rawBytes.length < 4 || rawBytes.readUInt32BE(0) !== 1347093252) {
+  if (isPlainTextExt(cleanExt)) {
+    const text2 = extractPlainText(rawBytes.toString("utf8"));
+    if (!text2) {
+      throw new ServiceError(400, "No readable text", "The file contains no readable text content.");
+    }
+    return buildTextResult({ filename, sizeBytes, extracted: text2, shortNote: true });
+  }
+  if (cleanExt === "html" || cleanExt === "htm") {
+    const text2 = extractHtmlText(rawBytes.toString("utf8"));
+    if (!text2) {
+      throw new ServiceError(
+        422,
+        "No readable text in HTML",
+        "The HTML file contains no readable lecture content."
+      );
+    }
+    return buildTextResult({ filename, sizeBytes, extracted: text2, shortNote: true });
+  }
+  if (cleanExt === "rtf") {
+    const text2 = extractRtfText(rawBytes.toString("utf8"));
+    if (!text2) {
+      throw new ServiceError(
+        422,
+        "No readable text in RTF",
+        "The RTF file contains no readable lecture content."
+      );
+    }
+    return buildTextResult({ filename, sizeBytes, extracted: text2, shortNote: true });
+  }
+  if (cleanExt === "docx") {
+    if (!isZipSignature(rawBytes)) {
       throw new ServiceError(
         400,
         "Invalid DOCX file",
@@ -2276,7 +2810,9 @@ async function extractLectureFile(file) {
     }
     let extracted = "";
     try {
-      extracted = await extractDocxText(rawBytes);
+      const { default: JSZip } = await import("jszip");
+      const zip = await JSZip.loadAsync(rawBytes);
+      extracted = await extractDocxFromZip(zip);
     } catch (err) {
       throw new ServiceError(
         400,
@@ -2291,35 +2827,111 @@ async function extractLectureFile(file) {
         "This Word document contains no extractable paragraphs or tables."
       );
     }
-    const { wordCount: wordCount2, isLowText: isLowText2, warning: warning2 } = analyzeTextDensity(extracted, 1, 1);
-    return {
-      filename,
-      file_size_bytes: sizeBytes,
-      page_count: 1,
-      pages_with_text: 1,
-      ocr_pages_used: 0,
-      word_count: wordCount2,
-      is_low_text: isLowText2,
-      warning: warning2,
-      extracted_text: extracted,
-      suggested_title: suggestTitle(filename)
-    };
+    return buildTextResult({ filename, sizeBytes, extracted });
   }
-  if (ext === ".doc") {
+  if (cleanExt === "pptx") {
+    if (!isZipSignature(rawBytes)) {
+      throw new ServiceError(
+        400,
+        "Invalid PPTX file",
+        "File signature does not match a valid .pptx presentation."
+      );
+    }
+    try {
+      const { default: JSZip } = await import("jszip");
+      const zip = await JSZip.loadAsync(rawBytes);
+      const result = await extractPptxFromZip(zip);
+      if (!result.text) {
+        throw new ServiceError(
+          422,
+          "No text found in PPTX",
+          "This PowerPoint deck contains no extractable slide text. If slides are images, upload screenshots or paste the notes."
+        );
+      }
+      return buildTextResult({
+        filename,
+        sizeBytes,
+        extracted: result.text,
+        pageCount: result.slideCount,
+        pagesWithText: result.slidesWithText
+      });
+    } catch (err) {
+      if (err instanceof ServiceError) throw err;
+      throw new ServiceError(
+        400,
+        "Invalid PPTX file",
+        `Could not read PowerPoint presentation: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+  if (cleanExt === "odt" || cleanExt === "odp") {
+    if (!isZipSignature(rawBytes)) {
+      throw new ServiceError(
+        400,
+        `Invalid ${cleanExt.toUpperCase()} file`,
+        `File signature does not match a valid .${cleanExt} document.`
+      );
+    }
+    try {
+      const { default: JSZip } = await import("jszip");
+      const zip = await JSZip.loadAsync(rawBytes);
+      const extracted = await extractOpenDocumentFromZip(zip);
+      if (!extracted) {
+        throw new ServiceError(
+          422,
+          `No text found in ${cleanExt.toUpperCase()}`,
+          "This OpenDocument file contains no extractable text."
+        );
+      }
+      return buildTextResult({ filename, sizeBytes, extracted });
+    } catch (err) {
+      if (err instanceof ServiceError) throw err;
+      throw new ServiceError(
+        400,
+        `Invalid ${cleanExt.toUpperCase()} file`,
+        `Could not read OpenDocument file: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+  if (cleanExt === "xlsx") {
+    if (!isZipSignature(rawBytes)) {
+      throw new ServiceError(
+        400,
+        "Invalid XLSX file",
+        "File signature does not match a valid .xlsx workbook."
+      );
+    }
+    try {
+      const { default: JSZip } = await import("jszip");
+      const zip = await JSZip.loadAsync(rawBytes);
+      const result = await extractXlsxFromZip(zip);
+      if (!result.text) {
+        throw new ServiceError(
+          422,
+          "No text found in XLSX",
+          "This Excel workbook contains no readable cells."
+        );
+      }
+      return buildTextResult({
+        filename,
+        sizeBytes,
+        extracted: result.text,
+        pageCount: result.sheetCount,
+        pagesWithText: result.sheetsWithText,
+        shortNote: true
+      });
+    } catch (err) {
+      if (err instanceof ServiceError) throw err;
+      throw new ServiceError(
+        400,
+        "Invalid XLSX file",
+        `Could not read Excel workbook: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+  if (cleanExt === "doc") {
     const extracted = extractLegacyDoc(rawBytes);
-    const { wordCount: wordCount2, isLowText: isLowText2, warning: warning2 } = analyzeTextDensity(extracted, 1, 1);
-    return {
-      filename,
-      file_size_bytes: sizeBytes,
-      page_count: 1,
-      pages_with_text: 1,
-      ocr_pages_used: 0,
-      word_count: wordCount2,
-      is_low_text: isLowText2,
-      warning: warning2,
-      extracted_text: extracted,
-      suggested_title: suggestTitle(filename)
-    };
+    return buildTextResult({ filename, sizeBytes, extracted });
   }
   const head = rawBytes.subarray(0, 32).toString("latin1").trimStart();
   if (!head.startsWith("%PDF-")) {
@@ -2364,28 +2976,23 @@ async function extractLectureFile(file) {
     throw new ServiceError(
       422,
       "No selectable text found in PDF",
-      "This PDF appears to be scanned images and no readable text could be extracted. Please paste lecture text directly or upload a text-based PDF/DOCX."
+      "This PDF appears to be scanned images and no readable text could be extracted. Please upload page screenshots as images (for OCR), paste lecture text directly, or upload a text-based PDF/DOCX."
     );
   }
-  const { wordCount, isLowText, warning } = analyzeTextDensity(assembled, pageCount, pagesWithText);
-  return {
+  return buildTextResult({
     filename,
-    file_size_bytes: sizeBytes,
-    page_count: pageCount,
-    pages_with_text: pagesWithText,
-    ocr_pages_used: 0,
-    word_count: wordCount,
-    is_low_text: isLowText,
-    warning,
-    extracted_text: assembled,
-    suggested_title: suggestTitle(filename)
-  };
+    sizeBytes,
+    extracted: assembled,
+    pageCount,
+    pagesWithText
+  });
 }
 async function validateOptionalAudio(file) {
   const filename = file.originalname || "audio.mp3";
   const ext = path.extname(filename).toLowerCase();
+  const cleanExt = ext.replace(/^\./, "");
   const contentType = (file.mimetype || "").toLowerCase();
-  if (!ALLOWED_AUDIO_EXTENSIONS.has(ext) && !contentType.startsWith("audio/")) {
+  if (!AUDIO_EXT_SET.has(cleanExt) && !contentType.startsWith("audio/")) {
     throw new ServiceError(
       400,
       "Unsupported audio format",
@@ -2399,7 +3006,6 @@ async function validateOptionalAudio(file) {
   if (sizeBytes > 50 * 1024 * 1024) {
     throw new ServiceError(413, "Audio file too large", "Maximum audio size is 50 MB.");
   }
-  const cleanExt = ext.replace(/^\./, "");
   const mimeType = AUDIO_MIME_MAP[cleanExt] || (contentType.startsWith("audio/") ? contentType.split(";")[0].trim() : "audio/mpeg");
   const { transcribedText, message, errorCode } = await transcribeAudioWithGemini(file.buffer, mimeType);
   return {
@@ -2412,50 +3018,12 @@ async function validateOptionalAudio(file) {
     ...errorCode ? { error_code: errorCode } : {}
   };
 }
-var ALLOWED_DOC_EXTENSIONS, ALLOWED_AUDIO_EXTENSIONS, AUDIO_MIME_MAP;
 var init_documentExtractor = __esm({
   "server/documentExtractor.ts"() {
+    init_fileTypes();
+    init_officeTextParsers();
     init_lectureLogic();
     init_aiService();
-    ALLOWED_DOC_EXTENSIONS = /* @__PURE__ */ new Set([".pdf", ".txt", ".docx", ".doc"]);
-    ALLOWED_AUDIO_EXTENSIONS = /* @__PURE__ */ new Set([
-      ".mp3",
-      ".wav",
-      ".m4a",
-      ".ogg",
-      ".oga",
-      ".opus",
-      ".aac",
-      ".flac",
-      ".webm",
-      ".weba",
-      ".aiff",
-      ".aif",
-      ".mp4",
-      ".mpeg",
-      ".mpga",
-      ".amr",
-      ".3gp"
-    ]);
-    AUDIO_MIME_MAP = {
-      mp3: "audio/mpeg",
-      mpeg: "audio/mpeg",
-      mpga: "audio/mpeg",
-      wav: "audio/wav",
-      m4a: "audio/mp4",
-      mp4: "audio/mp4",
-      ogg: "audio/ogg",
-      oga: "audio/ogg",
-      opus: "audio/ogg",
-      aac: "audio/aac",
-      flac: "audio/flac",
-      webm: "audio/webm",
-      weba: "audio/webm",
-      aiff: "audio/aiff",
-      aif: "audio/aiff",
-      amr: "audio/amr",
-      "3gp": "audio/3gpp"
-    };
   }
 });
 
@@ -3008,9 +3576,26 @@ function createApp() {
           throw new ServiceError(400, "Missing file", "Please attach a lecture file to upload.");
         }
         const result = await extractLectureFile(req.file);
+        const {
+          _usage_prompt_tokens,
+          _usage_completion_tokens,
+          _usage_model,
+          ...publicResult
+        } = result;
+        if (publicResult.ocr_pages_used > 0) {
+          const { provider, model } = getActiveProviderInfo();
+          await recordUsage(
+            req.currentUser.id,
+            "image_ocr",
+            provider,
+            _usage_model || model,
+            _usage_prompt_tokens || 0,
+            _usage_completion_tokens || Math.max(1, Math.floor((publicResult.extracted_text || "").length / 4))
+          );
+        }
         res.json({
-          ...result,
-          detected_language: detectSourceLanguage(result.extracted_text)
+          ...publicResult,
+          detected_language: detectSourceLanguage(publicResult.extracted_text)
         });
       } catch (err) {
         next(err);

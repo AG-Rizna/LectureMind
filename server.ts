@@ -418,9 +418,31 @@ export function createApp() {
           throw new ServiceError(400, 'Missing file', 'Please attach a lecture file to upload.');
         }
         const result = await extractLectureFile(req.file);
+        const {
+          _usage_prompt_tokens,
+          _usage_completion_tokens,
+          _usage_model,
+          ...publicResult
+        } = result as typeof result & {
+          _usage_prompt_tokens?: number;
+          _usage_completion_tokens?: number;
+          _usage_model?: string;
+        };
+        if (publicResult.ocr_pages_used > 0) {
+          const { provider, model } = getActiveProviderInfo();
+          await recordUsage(
+            req.currentUser!.id,
+            'image_ocr',
+            provider,
+            _usage_model || model,
+            _usage_prompt_tokens || 0,
+            _usage_completion_tokens ||
+              Math.max(1, Math.floor((publicResult.extracted_text || '').length / 4)),
+          );
+        }
         res.json({
-          ...result,
-          detected_language: detectSourceLanguage(result.extracted_text),
+          ...publicResult,
+          detected_language: detectSourceLanguage(publicResult.extracted_text),
         });
       } catch (err) {
         next(err);

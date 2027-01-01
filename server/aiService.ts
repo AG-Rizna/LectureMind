@@ -810,3 +810,153 @@ export async function transcribeAudioWithGemini(
     message: `Audio validated, but transcription could not complete: ${finalMsg}`,
   };
 }
+
+export async function extractTextFromImageWithGemini(
+  imageBytes: Buffer,
+  mimeType: string,
+): Promise<{
+  extractedText: string;
+  modelUsed: string;
+  promptTokens: number;
+  completionTokens: number;
+}> {
+  const { provider } = getActiveProviderInfo();
+  if (provider === 'demo') {
+    throw new ServiceError(
+      503,
+      'Image OCR unavailable',
+      'Image text extraction requires GEMINI_API_KEY to be configured on the server.',
+    );
+  }
+
+  const ai = getAiClient();
+  const isVercel = Boolean(process.env.VERCEL);
+  const deadlineMs = Date.now() + (isVercel ? 48_000 : 90_000);
+  const imageBase64 = imageBytes.toString('base64');
+  const promptText =
+    'Extract ALL readable lecture text from this image accurately, whether printed, typed, slide-based, whiteboard, or handwritten. ' +
+    'Preserve the original language(s) (Tamil, Sinhala, and/or English) exactly without translating or summarizing. ' +
+    'Keep headings, bullet points, numbered lists, formulas, labels, and tables neatly structured as plain text or simple Markdown. ' +
+    'Return ONLY the extracted text without introductory phrases or commentary. If there is no readable text, return an empty string.';
+
+  const candidateModels = [PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL];
+  let lastError: unknown = null;
+  let sawDailyQuota = false;
+  let sawRateLimit = false;
+  let sawTimeout = false;
+
+  for (let i = 0; i < candidateModels.length; i++) {
+    const activeModel = candidateModels[i];
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs < 5_000) {
+      sawTimeout = true;
+      break;
+    }
+    const perCallTimeoutMs = Math.max(
+      5_000,
+      Math.min(remainingMs - 1_000, isVercel ? 26_000 : 50_000),
+    );
+
+    try {
+      const interaction = await ai.interactions.create(
+        {
+          model: activeModel,
+          input: [
+            {
+              type: 'image',
+              data: imageBase64,
+              mime_type: mimeType,
+            },
+            {
+              type: 'text',
+              text: promptText,
+            },
+          ],
+          generation_config: {
+            thinking_level: 'minimal',
+            max_output_tokens: 4096,
+          },
+          store: false,
+        },
+        {
+          timeout: perCallTimeoutMs,
+          maxRetries: 0,
+        },
+      );
+
+      const extractedText = (interaction.output_text || '').trim();
+      const usage = (interaction as unknown as { usage?: Record<string, number> }).usage;
+      const promptTokens = Number(
+        usage?.total_input_tokens ?? usage?.input_tokens ?? Math.max(100, Math.floor(imageBytes.length / 600)),
+      );
+      const completionTokens = Number(
+        usage?.total_output_tokens ??
+          usage?.output_tokens ??
+          Math.max(10, Math.floor(extractedText.length / 4)),
+      );
+      return {
+        extractedText,
+        modelUsed: activeModel,
+        promptTokens,
+        completionTokens,
+      };
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      const isDailyQuota = status === 429 && /per day|daily|requests per day/i.test(message);
+      const isRateLimit =
+        status === 429 || /rate limit|resource exhausted|too many requests/i.test(message);
+      const isTimeout = /timed? out|timeout|aborted/i.test(message);
+
+      if (isDailyQuota) {
+        sawDailyQuota = true;
+        continue;
+      }
+      if (isRateLimit) {
+        sawRateLimit = true;
+        continue;
+      }
+      if (isTimeout) {
+        sawTimeout = true;
+        continue;
+      }
+      if (status >= 500 && i < candidateModels.length - 1) {
+        continue;
+      }
+      break;
+    }
+  }
+
+  if (sawDailyQuota && !sawRateLimit) {
+    throw new ServiceError(
+      429,
+      'Daily OCR quota reached',
+      'Daily Gemini API quota reached for image text extraction. Please try again after the quota resets or paste the notes directly.',
+    );
+  }
+  if (sawRateLimit) {
+    throw new ServiceError(
+      429,
+      'Temporary OCR rate limit',
+      'Image text extraction is temporarily rate limited. Please wait a moment and retry.',
+    );
+  }
+  if (sawTimeout) {
+    throw new ServiceError(
+      504,
+      'Image OCR timed out',
+      'Reading this image took too long. Please try a smaller or clearer image.',
+    );
+  }
+  const finalMsg = lastError instanceof Error ? lastError.message : String(lastError || 'Unknown error');
+  throw new ServiceError(
+    502,
+    'Image text extraction failed',
+    `Could not read text from this image: ${finalMsg}`,
+  );
+}
+

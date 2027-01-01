@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>LectureMind — Software Project Report</title>
+<title>LectureMind: Multilingual Lecture Summarization and Sinhala–Tamil Communication Support System</title>
 <style>
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -28,23 +28,23 @@
     font-weight: 800;
     color: #123654;
     letter-spacing: -0.5px;
-    margin-top: 26mm;
-    line-height: 1.1;
+    margin-top: 4mm;
+    line-height: 1.08;
   }
   .cover-subtitle {
-    font-size: 14pt;
+    font-size: 13.5pt;
     color: #2F6B96;
-    margin-top: 5mm;
-    line-height: 1.4;
+    margin-top: 3mm;
+    line-height: 1.38;
     font-weight: 500;
   }
   .cover-box {
-    margin-top: 16mm;
+    margin-top: 7mm;
     border: 1.2pt solid #4E7FA5;
     background: #EEF4F8;
   }
   .cover-box-header {
-    padding: 4.5mm 6mm;
+    padding: 3.5mm 6mm;
     border-bottom: 1.2pt solid #4E7FA5;
     font-size: 10.5pt;
     font-weight: 700;
@@ -53,46 +53,62 @@
     text-transform: uppercase;
   }
   .cover-box-body {
-    padding: 7mm 6mm 9mm 6mm;
-    font-size: 10.5pt;
-    line-height: 1.75;
+    padding: 4.5mm 6mm 5mm 6mm;
+    font-size: 10.2pt;
+    line-height: 1.58;
     color: #1F2D3A;
   }
   .cover-box-body strong { color: #123654; }
-  .cover-gap { height: 5mm; }
+  .cover-gap { height: 3mm; }
+  .cover-links {
+    margin-top: 3.5mm;
+    padding-top: 3mm;
+    border-top: 0.7pt dashed #9BB2C4;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2mm;
+    font-size: 9.2pt;
+    line-height: 1.4;
+  }
+  .cover-links a {
+    color: #1E5F92;
+    text-decoration: none;
+    font-weight: 600;
+  }
   .cover-brand-row {
-    margin-top: 20mm;
+    margin-top: 6mm;
     display: flex;
     align-items: center;
-    gap: 5mm;
-    padding: 5mm 6mm;
+    gap: 4.5mm;
+    padding: 3.6mm 5mm;
     border-radius: 3mm;
     background: linear-gradient(95deg, #F3F2FF 0%, #EEF6FC 55%, #ECF9F5 100%);
     border: 0.8pt solid #D4E4EE;
   }
   .lm-badge {
-    width: 14mm;
-    height: 14mm;
-    border-radius: 3.2mm;
+    width: 12.5mm;
+    height: 12.5mm;
+    border-radius: 3mm;
     background: linear-gradient(135deg, #5B52E8 0%, #2E7CE4 52%, #18B98E 100%);
     color: #FFFFFF;
-    font-weight: 800;
-    font-size: 14pt;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    box-shadow: 0 2mm 4mm -1.5mm rgba(76, 84, 228, 0.38);
   }
-  .cover-brand-title { font-size: 13pt; font-weight: 800; color: #123654; }
+  .lm-badge svg { width: 7mm; height: 7mm; display: block; }
+  .cover-brand-title { font-size: 12.2pt; font-weight: 800; color: #123654; }
   .cover-brand-title span { color: #1798A8; }
-  .cover-brand-sub { font-size: 9pt; color: #52677A; margin-top: 1mm; }
+  .cover-brand-sub { font-size: 8.5pt; color: #52677A; margin-top: 0.7mm; line-height: 1.35; }
   .cover-preview {
-    margin-top: 10mm;
+    margin-top: 5mm;
     border: 0.8pt solid #CBD9E4;
     border-radius: 2.5mm;
     overflow: hidden;
+    background: #FAFBFD;
   }
-  .cover-preview img { width: 100%; display: block; height: 74mm; object-fit: cover; object-position: top; }
+  .cover-preview img { width: 100%; height: auto; display: block; object-fit: contain; }
 
   h2.section-title {
     font-size: 20pt;
@@ -274,7 +290,7 @@
 <!-- PAGE 1: COVER PAGE -->
 <div class="page">
   <h1 class="cover-title">LectureMind</h1>
-  <div class="cover-subtitle">AI-Powered Multilingual Lecture Summarization &amp; Sinhala–Tamil Study Revision System</div>
+  <div class="cover-subtitle">Multilingual Lecture Summarization and Sinhala–Tamil Communication Support System</div>
 
   <div class="cover-box">
     <div class="cover-box-header">SOFTWARE PROJECT REPORT – TICT3153</div>
@@ -286,14 +302,23 @@
       <div>Department of ICT</div>
       <div>Faculty of Technological Studies</div>
       <div>University of Vavuniya</div>
+      <div class="cover-links">
+        <div><strong>Live Application:</strong> <a href="https://lecture-mind-kappa.vercel.app/">https://lecture-mind-kappa.vercel.app/</a></div>
+        <div><strong>GitHub Repository:</strong> <a href="https://github.com/AG-Rizna/LectureMind">https://github.com/AG-Rizna/LectureMind</a></div>
+      </div>
     </div>
   </div>
 
   <div class="cover-brand-row">
-    <div class="lm-badge">LM</div>
+    <div class="lm-badge" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M4.5 6.5C4.5 5.4 5.4 4.5 6.5 4.5H11C12.1 4.5 13 5.4 13 6.5V19.5C12.3 18.9 11.4 18.5 10.4 18.5H6.5C5.4 18.5 4.5 17.6 4.5 16.5V6.5Z" stroke="#FFFFFF" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M19.5 6.5C19.5 5.4 18.6 4.5 17.5 4.5H15C13.9 4.5 13 5.4 13 6.5V19.5C13.7 18.9 14.6 18.5 15.6 18.5H17.5C18.6 18.5 19.5 17.6 19.5 16.5V6.5Z" stroke="#A9F2E4" stroke-width="1.9" stroke-linejoin="round"/>
+      </svg>
+    </div>
     <div>
-      <div class="cover-brand-title">Lecture<span>Mind</span> Academic Workspace</div>
-      <div class="cover-brand-sub">Multilingual Summaries (Tamil · Sinhala · Simple English) · Grounded Glossaries · Quick Revision Kits · Unicode PDF Export</div>
+      <div class="cover-brand-title">Lecture<span>Mind</span></div>
+      <div class="cover-brand-sub">Multilingual Summaries (Tamil · Sinhala · Simple English) · Sinhala–Tamil Communication Helper · Grounded Glossaries · Quick Revision Kits · Unicode PDF Export</div>
     </div>
   </div>
 

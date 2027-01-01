@@ -22,6 +22,7 @@ import { usePreferredLanguage } from '../hooks/usePreferredLanguage';
 import LanguageSelector from '../components/LanguageSelector';
 import StatCard from '../components/StatCard';
 import { SUPPORTED_LANGUAGES } from '../constants/languages';
+import { LECTURE_ACCEPT_ATTR, SUPPORTED_UPLOAD_LABEL } from '../constants/fileTypes';
 
 export interface LibraryItem {
   lecture_id: number;
@@ -298,7 +299,7 @@ export default function DashboardPage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.docx,.doc,.txt,.mp3,.wav,.m4a,.ogg,.webm"
+                accept={LECTURE_ACCEPT_ATTR}
                 className="hidden"
                 onChange={(e) => {
                   sendFileToNewSummary(e.target.files?.[0]);
@@ -312,7 +313,7 @@ export default function DashboardPage() {
                 Drag and drop a lecture file here
               </p>
               <p className="mt-1 text-xs text-[#64748B]">
-                PDF, DOCX, DOC, TXT or audio recordings (MP3, WAV, M4A, OGG, WebM)
+                {SUPPORTED_UPLOAD_LABEL}
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                 <button

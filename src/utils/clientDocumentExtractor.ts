@@ -1,3 +1,14 @@
+import { getFileExtension, isPlainTextExt } from '../constants/fileTypes';
+import {
+  extractDocxFromZip,
+  extractHtmlText,
+  extractOpenDocumentFromZip,
+  extractPlainText,
+  extractPptxFromZip,
+  extractRtfText,
+  extractXlsxFromZip,
+} from './officeTextParsers';
+
 export interface ClientExtractResult {
   filename: string;
   file_size_bytes: number;
@@ -19,15 +30,6 @@ function suggestTitle(filename: string): string {
   const withoutExt = filename.replace(/\.[^./\\]+$/, '');
   const cleaned = withoutExt.replace(/[_-]+/g, ' ').trim();
   return cleaned ? cleaned.slice(0, 120) : 'Untitled Lecture';
-}
-
-function decodeXmlEntities(xml: string): string {
-  return xml
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
 }
 
 function cleanSinglePageText(rawText: string): string {
@@ -144,52 +146,103 @@ function analyzeTextDensity(
     (pageCount >= 3 && (pagesWithText / pageCount < 0.4 || avgCharsPerPage < 55));
 
   const warning = isLowText
-    ? `Very little lecture content could be extracted (${wordCount} words across ${pagesWithText} of ${pageCount} pages — mostly title/header lines or scanned slides). Please paste your lecture text below or upload a text-based PDF/DOCX/notes instead of generating a sparse summary.`
+    ? `Very little lecture content could be extracted (${wordCount} words across ${pagesWithText} of ${pageCount} pages — mostly title/header lines or image-based slides). Please paste your lecture text below or upload screenshots as images for OCR.`
     : null;
 
   return { wordCount, isLowText, warning };
 }
 
-async function extractDocxInBrowser(bytes: Uint8Array): Promise<string> {
-  const { default: JSZip } = await import('jszip');
-  const zip = await JSZip.loadAsync(bytes);
-  const docEntry = zip.file('word/document.xml');
-  if (!docEntry) {
-    throw new Error('Missing word/document.xml');
-  }
-  const xml = await docEntry.async('text');
-  const blocks: string[] = [];
-  const bodyMatch = /<w:body>([\s\S]*?)<\/w:body>/.exec(xml);
-  const bodyXml = bodyMatch ? bodyMatch[1] : xml;
-  const topRegex = /<w:tbl\b[\s\S]*?<\/w:tbl>|<w:p\b[\s\S]*?<\/w:p>/g;
-  let match: RegExpExecArray | null;
+function isZipSignature(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    bytes[2] === 0x03 &&
+    bytes[3] === 0x04
+  );
+}
 
-  while ((match = topRegex.exec(bodyXml)) !== null) {
-    const chunk = match[0];
-    if (chunk.startsWith('<w:p')) {
-      const styleMatch = /<w:pStyle\s+w:val="([^"]+)"/.exec(chunk);
-      const isHeading = Boolean(styleMatch && /heading/i.test(styleMatch[1]));
-      const texts = Array.from(chunk.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)).map((m) =>
-        decodeXmlEntities(m[1]),
-      );
-      const line = texts.join('').replace(/\s+/g, ' ').trim();
-      if (line) blocks.push(isHeading ? `## ${line}` : line);
-    } else if (chunk.startsWith('<w:tbl')) {
-      const rows = chunk.match(/<w:tr\b[\s\S]*?<\/w:tr>/g) || [];
-      for (const row of rows) {
-        const cells = row.match(/<w:tc\b[\s\S]*?<\/w:tc>/g) || [];
-        const cellTexts = cells.map((cell) => {
-          const texts = Array.from(cell.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)).map(
-            (m) => decodeXmlEntities(m[1]),
-          );
-          return texts.join('').replace(/\s+/g, ' ').trim();
-        });
-        if (cellTexts.some(Boolean)) blocks.push(cellTexts.join(' | '));
-      }
+function buildShortResult(filename: string, sizeBytes: number, text: string): ClientExtractResult {
+  const wordCount = (text.match(/\S+/g) || []).length;
+  const isLowText = wordCount < 15 || text.length < 80;
+  return {
+    filename,
+    file_size_bytes: sizeBytes,
+    page_count: 1,
+    pages_with_text: 1,
+    ocr_pages_used: 0,
+    word_count: wordCount,
+    is_low_text: isLowText,
+    warning: isLowText
+      ? 'Very little text was found in this file. Please paste additional lecture notes before generating a summary.'
+      : null,
+    extracted_text: text,
+    suggested_title: suggestTitle(filename),
+  };
+}
+
+/**
+ * Compresses/resizes large browser-renderable images before sending to /lectures/extract
+ * so high-resolution phone photos stay comfortably below serverless body limits.
+ */
+export async function prepareImageForUpload(
+  file: File,
+  maxBytes = 3 * 1024 * 1024,
+  maxDimension = 2048,
+): Promise<File> {
+  if (file.size <= maxBytes) {
+    return file;
+  }
+
+  const ext = getFileExtension(file.name);
+  if (ext === 'heic' || ext === 'heif' || ext === 'tif' || ext === 'tiff') {
+    throw new Error(
+      `This .${ext} image is ${(file.size / (1024 * 1024)).toFixed(1)} MB. Please convert it to JPG or PNG (or resize it under 3 MB) before uploading.`,
+    );
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not decode this image in the browser.'));
+      el.src = objectUrl;
+    });
+
+    const largest = Math.max(img.naturalWidth, img.naturalHeight);
+    let scale = largest > maxDimension ? maxDimension / largest : 1;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Browser canvas is unavailable to resize this large image.');
     }
-  }
 
-  return blocks.join('\n\n').trim();
+    const baseName = file.name.replace(/\.[^./\\]+$/, '') || 'lecture-image';
+    for (const quality of [0.86, 0.72, 0.58]) {
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      canvas.width = w;
+      canvas.height = h;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', quality),
+      );
+      if (blob && blob.size <= maxBytes) {
+        return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' });
+      }
+      scale *= 0.78;
+    }
+
+    throw new Error(
+      'This image is still too large after compression. Please crop or resize it under 3 MB and try again.',
+    );
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export async function extractLectureFileInBrowser(
@@ -197,7 +250,7 @@ export async function extractLectureFileInBrowser(
   onProgress?: (pct: number) => void,
 ): Promise<ClientExtractResult> {
   const filename = file.name || 'lecture.txt';
-  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  const ext = getFileExtension(filename);
   const sizeBytes = file.size;
 
   if (sizeBytes === 0) {
@@ -206,28 +259,31 @@ export async function extractLectureFileInBrowser(
 
   onProgress?.(15);
 
-  if (ext === 'txt') {
-    const text = (await file.text()).trim();
+  if (isPlainTextExt(ext)) {
+    const text = extractPlainText(await file.text());
     if (!text) {
-      throw new Error('The text file contains no readable content.');
+      throw new Error('The file contains no readable text content.');
     }
     onProgress?.(100);
-    const wordCount = (text.match(/\S+/g) || []).length;
-    const isLowText = wordCount < 15 || text.length < 80;
-    return {
-      filename,
-      file_size_bytes: sizeBytes,
-      page_count: 1,
-      pages_with_text: 1,
-      ocr_pages_used: 0,
-      word_count: wordCount,
-      is_low_text: isLowText,
-      warning: isLowText
-        ? 'Very little text was found in this file. Please paste additional lecture notes before generating a summary.'
-        : null,
-      extracted_text: text,
-      suggested_title: suggestTitle(filename),
-    };
+    return buildShortResult(filename, sizeBytes, text);
+  }
+
+  if (ext === 'html' || ext === 'htm') {
+    const text = extractHtmlText(await file.text());
+    if (!text) {
+      throw new Error('The HTML file contains no readable lecture content.');
+    }
+    onProgress?.(100);
+    return buildShortResult(filename, sizeBytes, text);
+  }
+
+  if (ext === 'rtf') {
+    const text = extractRtfText(await file.text());
+    if (!text) {
+      throw new Error('The RTF file contains no readable lecture content.');
+    }
+    onProgress?.(100);
+    return buildShortResult(filename, sizeBytes, text);
   }
 
   const buffer = await file.arrayBuffer();
@@ -235,16 +291,12 @@ export async function extractLectureFileInBrowser(
   onProgress?.(40);
 
   if (ext === 'docx') {
-    if (
-      bytes.length < 4 ||
-      bytes[0] !== 0x50 ||
-      bytes[1] !== 0x4b ||
-      bytes[2] !== 0x03 ||
-      bytes[3] !== 0x04
-    ) {
+    if (!isZipSignature(bytes)) {
       throw new Error('File signature does not match a valid .docx document.');
     }
-    const extracted = await extractDocxInBrowser(bytes);
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(bytes);
+    const extracted = await extractDocxFromZip(zip);
     onProgress?.(100);
     if (!extracted) {
       throw new Error('This Word document contains no extractable paragraphs or tables.');
@@ -261,6 +313,83 @@ export async function extractLectureFileInBrowser(
       warning,
       extracted_text: extracted,
       suggested_title: suggestTitle(filename),
+    };
+  }
+
+  if (ext === 'pptx') {
+    if (!isZipSignature(bytes)) {
+      throw new Error('File signature does not match a valid .pptx presentation.');
+    }
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(bytes);
+    const result = await extractPptxFromZip(zip);
+    onProgress?.(100);
+    if (!result.text) {
+      throw new Error(
+        'This PowerPoint deck contains no extractable slide text. If slides are images, upload screenshots or paste the notes.',
+      );
+    }
+    const { wordCount, isLowText, warning } = analyzeTextDensity(
+      result.text,
+      result.slideCount,
+      result.slidesWithText,
+    );
+    return {
+      filename,
+      file_size_bytes: sizeBytes,
+      page_count: result.slideCount,
+      pages_with_text: result.slidesWithText,
+      ocr_pages_used: 0,
+      word_count: wordCount,
+      is_low_text: isLowText,
+      warning,
+      extracted_text: result.text,
+      suggested_title: suggestTitle(filename),
+    };
+  }
+
+  if (ext === 'odt' || ext === 'odp') {
+    if (!isZipSignature(bytes)) {
+      throw new Error(`File signature does not match a valid .${ext} document.`);
+    }
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(bytes);
+    const extracted = await extractOpenDocumentFromZip(zip);
+    onProgress?.(100);
+    if (!extracted) {
+      throw new Error('This OpenDocument file contains no extractable text.');
+    }
+    const { wordCount, isLowText, warning } = analyzeTextDensity(extracted, 1, 1);
+    return {
+      filename,
+      file_size_bytes: sizeBytes,
+      page_count: 1,
+      pages_with_text: 1,
+      ocr_pages_used: 0,
+      word_count: wordCount,
+      is_low_text: isLowText,
+      warning,
+      extracted_text: extracted,
+      suggested_title: suggestTitle(filename),
+    };
+  }
+
+  if (ext === 'xlsx') {
+    if (!isZipSignature(bytes)) {
+      throw new Error('File signature does not match a valid .xlsx workbook.');
+    }
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(bytes);
+    const result = await extractXlsxFromZip(zip);
+    onProgress?.(100);
+    if (!result.text) {
+      throw new Error('This Excel workbook contains no readable cells.');
+    }
+    const base = buildShortResult(filename, sizeBytes, result.text);
+    return {
+      ...base,
+      page_count: result.sheetCount,
+      pages_with_text: result.sheetsWithText,
     };
   }
 
@@ -291,7 +420,7 @@ export async function extractLectureFileInBrowser(
 
       if (!assembled || assembled.replace(/\s+/g, '').length < 15) {
         throw new Error(
-          'This PDF appears to be scanned images and no readable text could be extracted. Please paste lecture text directly or upload a text-based PDF/DOCX.',
+          'This PDF appears to be scanned images and no readable text could be extracted. Please upload page screenshots as images (for OCR), paste lecture text directly, or upload a text-based PDF/DOCX.',
         );
       }
 
